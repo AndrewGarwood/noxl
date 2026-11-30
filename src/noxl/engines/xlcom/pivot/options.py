@@ -3,40 +3,37 @@
 """
 from __future__ import annotations
 from dataclasses import (dataclass, field as _field)
-from typing import (Optional)
 from win32com.client import (CDispatch)
 from lute import (LogMsg)
 from .slicer import (SlicerOptions)
-from .field import (
-    Fields
-)
+from .field import (Fields)
 from ..types import (ComWorkbookSource)
 from ....types import (SheetRange, CellAddressLike, CellAddress, ExcelSortOptions)
 
-# TODO: maybe mixin Json.Serial if eventually want to read from config files...
+# TODO: maybe incorporate Json.Serial if eventually want to read from config files...
 
 @dataclass
 class TableSource:
     """
     ```
-    sheetname: Optional[str] = None
-    tablename: Optional[str] = None
-    origin: Optional[CellAddressLike] = None
-    num_rows: Optional[int] = None
-    num_cols: Optional[int] = None
-    range_obj: Optional[CDispatch] = None
-    range_spec: Optional[SheetRange] = None
+    sheetname: str | None = None
+    tablename: str | None = None
+    origin: CellAddressLike | None = None
+    num_rows: int | None = None
+    num_cols: int | None = None
+    range_obj: CDispatch | None = None
+    range_spec: SheetRange | None = None
 
     resolve(self, wb: CDispatch, /) -> str | CDispatch: # get SourceData for `PivotCaches().Create(SourceData=...)`
     ```
     """
-    sheetname: Optional[str] = None
-    tablename: Optional[str] = None
-    origin: Optional[CellAddressLike] = None
-    num_rows: Optional[int] = None
-    num_cols: Optional[int] = None
-    range_obj: Optional[CDispatch] = None
-    range_spec: Optional[SheetRange] = None
+    sheetname: str | None = None
+    tablename: str | None = None
+    origin: CellAddressLike | None = None
+    num_rows: int | None = None
+    num_cols: int | None = None
+    range_obj: CDispatch | None = None
+    range_spec: SheetRange | None = None
     
     def __post_init__(self) -> None:
         if self.range_spec is not None:
@@ -89,13 +86,13 @@ class TableDestination():
     ```
     sheetname: str = "Pivot"
     address: CellAddressLike = "A3"
-    tablename: Optional[str] = None
+    tablename: str | None = None
     use_existing_sheet: bool = False
     ```
     """
     sheetname: str = "Pivot"
     addr: CellAddressLike = "A3"
-    tablename: Optional[str] = None
+    tablename: str | None = None
     use_existing_sheet: bool = False
 
 @dataclass
@@ -107,7 +104,7 @@ class CreateOptions:
     dst: PivotTableDestination = field(default_factory=PivotTableDestination)
     fields: TableFieldOptions = field(default_factory=TableFieldOptions)
     slicers: list[SlicerOptions] = _field(default_factory=list)
-    sort: Optional[SortOptions] = None
+    sort: ExcelSortOptions | None = None
     save_on_close: bool = True
     row_grand: bool = True
     col_grand: bool = True
@@ -119,7 +116,7 @@ class CreateOptions:
     dst: TableDestination = _field(default_factory=TableDestination)
     fields: Fields = _field(default_factory=Fields)
     slicers: list[SlicerOptions] = _field(default_factory=list)  # TODO: SlicerOptionsInput: Arbitrary[str | SlicerOptions]
-    sort: Optional[ExcelSortOptions] = None
+    sort: ExcelSortOptions | None = None
     # repeat_labels: bool = True
     save_on_close: bool = True
     row_grand: bool = True

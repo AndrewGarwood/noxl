@@ -114,8 +114,10 @@ def find_header(
     """
     *`@returns`* 
     `HeaderIndex (dataclass) = { 
-    row: int; columns: dict[str, int]; 
-    headers: tuple[str, ...] 
+    row: int; 
+    columns: dict[str, int]; 
+    sheetname: str;
+    headers: tuple[str, ...];
     }`
     """
     resolved_sheetname: str | None = None

@@ -24,7 +24,7 @@ class SheetRangeDict(TypedDict):
     origin: NotRequired[str | list[int] | list[str | int]]
     num_cols: NotRequired[int]
 
-@dataclass
+@dataclass(repr=False)
 class SheetRange(Json.Serial[SheetRangeDict]):
     """
     - *`@property`* `sheetname` `(str)`
@@ -66,7 +66,7 @@ class SheetCopyEndpointDict(TypedDict):
     origin: NotRequired[str | list[str | int]]
     num_cols: NotRequired[int]
 
-@dataclass
+@dataclass(repr=False)
 class SheetCopyEndpoint(Json.Serial[SheetCopyEndpointDict]):
     """
     - *`@property`* `path` `(Path)`
@@ -117,7 +117,7 @@ class SheetCopyRequestDict(TypedDict):
     src: SheetCopyEndpointDict
     dst: SheetCopyEndpointDict
 
-@dataclass
+@dataclass(repr=False)
 class SheetCopyRequest(Json.Serial[SheetCopyRequestDict]):
     src: SheetCopyEndpoint
     dst: SheetCopyEndpoint
@@ -186,7 +186,7 @@ class SheetLookupOptionsDict(TypedDict):
     """ `{ [col: string]: value }` """
     val_cols: list[str]
 
-@dataclass
+@dataclass(repr=False)
 class SheetLookupOptions(SheetOptions, Json.Serial[SheetLookupOptionsDict]):
     """
     ***deprecated***
@@ -258,7 +258,7 @@ class MappedDataSearchOptionsDict(TypedDict):
     sheetname_selector: NotRequired[String.StringConditionOptionsDict]
     column_selector: NotRequired[String.StringConditionOptionsDict]
 
-@dataclass
+@dataclass(repr=False)
 class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsDict]):
     """
     *`@extends`* `SheetOptions`
