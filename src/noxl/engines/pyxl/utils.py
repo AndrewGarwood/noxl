@@ -2,7 +2,7 @@
 *`@file`* `engines/pyxl/utils`
 """
 from contextlib import nullcontext
-from typing import (Any, Callable, OrderedDict, Sequence, overload)
+from typing import (Any, Callable, Literal, OrderedDict, Sequence, overload)
 from pyqi import (Array, Function, require, export)
 from lute import annotate, LogMsg
 from openpyxl import load_workbook
@@ -36,7 +36,17 @@ def is_hidden_worksheet(ws: PyxlWorksheet, /) -> bool:
     """ *`@returns`* `"hidden" in ws.sheet_state.lower()` """
     return "hidden" in ws.sheet_state.lower()
 
+def get_sheetnames(wb_source: PyxlWorkbookSource, /) -> list[str]:
+    """
+    get all sheetnames regardless of `ws.sheet_state`
+    """
+    with _workbook_context(wb_source) as wb:
+        return wb.sheetnames
+
 def get_visible_sheetnames(wb_source: PyxlWorkbookSource, /) -> list[str]:
+    """
+    get all sheetnames where `not "hidden" in ws.sheet_state.lower()`
+    """
     with _workbook_context(wb_source) as wb:
         return Array.filter(
             wb.sheetnames, 
@@ -217,5 +227,6 @@ __all__ = export(
     get_visible_sheetnames, 
     get_sheetinfo, 
     find_sheetname, 
-    find_header
+    find_header,
+    get_sheetnames
 )
