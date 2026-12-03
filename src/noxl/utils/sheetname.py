@@ -13,27 +13,27 @@ def get_resolved_sheetname(
     /,
     copy_suffix_fmt: str = "({})",
     start_index: int = 1
-):
-    existing = set(existing_sheetnames)
-    if (base_sheetname not in existing):
+) -> str:
+    existing = {s.casefold() for s in existing_sheetnames}
+    if base_sheetname.casefold() not in existing:
         return base_sheetname
-    if (not copy_suffix_fmt or not String.contains(copy_suffix_fmt, "{}")):
+    if not copy_suffix_fmt or not (String.contains(copy_suffix_fmt, "{}") or String.contains(copy_suffix_fmt, "{i}")):
         raise ValueError(LogMsg.bad_arg(
             copy_suffix_fmt, 
             'copy_suffix_fmt', 
-            "Missing curly braces for formatting copy index"
+            "Missing curly braces ('{}' or '{i}') for formatting copy index"
         ))
-    def propose_name(base: str, copy_fmt: str, index: int, /):
-        return f"{base}" + copy_fmt.format(index)
+    def propose_name(base: str, copy_fmt: str, index: int, /) -> str:
+        return f"{base}" + copy_fmt.format(index, i=index)
     index: int = start_index
     sheetname = propose_name(base_sheetname, copy_suffix_fmt, index)
     _MAX_INDEX = _MAX_ITER + start_index
-    while sheetname in existing:
-        if (index > (_MAX_INDEX)):
+    while sheetname.casefold() in existing:
+        if index > _MAX_INDEX:
             raise RuntimeError(LogMsg(
                 f"Unable to resolve sheetname after {_MAX_ITER} iterations",
                 base_sheetname=base_sheetname,
-                last_propsed_sheetname=sheetname,
+                last_proposed_sheetname=sheetname,
                 existing_sheetnames=annotate(existing),
                 copy_suffix_fmt=copy_suffix_fmt,
                 start_index=start_index,

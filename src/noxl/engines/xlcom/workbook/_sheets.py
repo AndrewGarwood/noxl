@@ -11,13 +11,19 @@ def add_worksheet(
     wb: CDispatch, 
     sheetname: Optional[str], 
     /,
-    after: Optional[int]=None
-    # TODO: change after to dst_anchor_key: str | int | None=None
-    # and add param dst_anchor_how: "Before" | "After"="After"
+    after: Optional[int | str]=None
 ) -> CDispatch:
-    after = wb.Worksheets.Count if after is None else after % wb.Worksheets.Count
-    ws: CDispatch = wb.Worksheets.Add(After=after)
-    if sheetname is not None: ws.Name = sheetname
+    count = int(wb.Worksheets.Count)
+    if after is None:
+        anchor = wb.Worksheets(count)
+    elif isinstance(after, str):
+        anchor = wb.Worksheets(after)
+    else:
+        idx = max(1, min(after, count))
+        anchor = wb.Worksheets(idx)
+    ws: CDispatch = wb.Worksheets.Add(After=anchor)
+    if sheetname is not None:
+        ws.Name = sheetname
     return ws
 
 def resolve_dst_sheet(wb: CDispatch, base: str, use_existing: bool=False) -> CDispatch:

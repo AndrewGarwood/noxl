@@ -8,7 +8,8 @@ from lute import (LogMsg)
 from .slicer import (SlicerOptions)
 from .field import (Fields)
 from ..types import (ComWorkbookSource)
-from ....types import (SheetRange, CellAddressLike, CellAddress, ExcelSortOptions)
+from noxl.types import (SheetRange, CellAddressLike, CellAddress, ExcelSortOptions)
+from pyqi import export
 
 # TODO: maybe incorporate Json.Serial if eventually want to read from config files...
 
@@ -122,3 +123,4 @@ class CreateOptions:
     row_grand: bool = True
     col_grand: bool = True
 
+__all__ = export(TableSource, TableDestination, CreateOptions)

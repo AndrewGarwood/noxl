@@ -8,7 +8,7 @@ Use a session when several operations need the same workbook:
 from pathlib import Path
 from noxl.engines import pyxl
 
-path = Path(r"C:\reports\input.xlsx")
+path = Path("C:\\reports\\input.xlsx")
 
 with pyxl.PyxlSession() as session:
     wb = session.open_workbook(path, read_only=True, data_only=True)

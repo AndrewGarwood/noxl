@@ -18,7 +18,7 @@ def clear_range(
     origin: CellAddressLike,
     num_rows: Optional[int]=None, 
     num_cols: Optional[int]=None 
-):
+) -> None:
     try:
         _range = (
             get_range(ws, origin) if (num_rows is None or num_cols is None)
@@ -26,7 +26,7 @@ def clear_range(
         )
         _range.ClearContents()
     except Exception as e:
-        raise Exception(LogMsg.err(
+        raise RuntimeError(LogMsg.err(
             error=e,
             origin=str(origin),
             num_rows=num_rows,
@@ -42,15 +42,17 @@ def write_rows(
     if not rows:
         return
     try:
-        M = len(rows)
-        N = len(rows[0])
+        standardized = Array.matrix.standardize_row_length(rows)
+        if not standardized or not standardized[0]:
+            return
+        M = len(standardized)
+        N = len(standardized[0])
         _range = range_by_dimensions(ws, origin, num_rows=M, num_cols=N)
-        _range.Value = to_com_payload(Array.matrix.standardize_row_length(rows))
+        _range.Value = to_com_payload(standardized)
     except Exception as e:
-        raise Exception(LogMsg(
-            f"Failed to write rows to Range in Excel Worksheet",
-            error=e,
+        raise RuntimeError(LogMsg.err(
+            e,
+            "Failed to write rows to Range in Excel Worksheet",
             origin=str(origin),
             rows=annotate(rows)
         )) from e
-    pass

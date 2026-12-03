@@ -1,5 +1,5 @@
 """
-*`@file`* `models/cell/cell_data`
+*`@file`* `models/_cell/cell_data`
 - classes using `CellValue` and `CellAddress`
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from ..types import (RowKey)
 from .address import (CellAddress)
 from .value import (CellValue)
 from dataclasses import (dataclass, field)
-from pyqi import Json, Array
+from pyqi import Json, Array, export
 
 KT = TypeVar('KT', bound=str | RowKey)
 VT = TypeVar('VT')
@@ -20,7 +20,7 @@ class HeaderIndexDict(TypedDict):
     row: int
     columns: dict[str, int]
 
-@dataclass
+@dataclass(repr=False)
 class HeaderIndex():
     """
     ```
@@ -65,7 +65,7 @@ class MappedCellDataDict(TypedDict):
     header: HeaderIndexDict
     data: dict[Any, Any]
 
-@dataclass
+@dataclass(repr=False)
 class MappedCellData(Json.Serial[MappedCellDataDict], Generic[KT, VT]):
     """
     ```
@@ -77,3 +77,10 @@ class MappedCellData(Json.Serial[MappedCellDataDict], Generic[KT, VT]):
     sheetname: str
     header: HeaderIndex
     data: Mapping[RowKey, CellValue[KT, VT]]
+
+__all__ = export(
+    HeaderIndex, 
+    HeaderIndexDict, 
+    MappedCellData, 
+    MappedCellDataDict
+)

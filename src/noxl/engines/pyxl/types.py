@@ -37,10 +37,13 @@ class PyxlSheetInfo: # TODO see if any other useful props...
 Row: TypeAlias = Sequence[Any]
 
 __all__ = export(
-    "Row", 
-    "PyxlWorksheet", 
-    "PyxlWorkbookSource", 
+    "Row",
+    "PyxlWorkbook",
+    "PyxlTable",
+    "WriteOnlyWorksheet",
+    "PyxlWorksheet",
+    "PyxlWorkbookSource",
     PyxlSheetInfo,
-    is_pyxl_workbook_source, 
-    is_pyxl_worksheet
+    is_pyxl_workbook_source,
+    is_pyxl_worksheet,
 )

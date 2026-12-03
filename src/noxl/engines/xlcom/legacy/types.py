@@ -1,14 +1,17 @@
 """
-*`@file`* `engines/xlcom/legacy/types.py`
+*`@file`* `engines/xlcom/legacy/types`
 """
-
-
-
-
 from typing import TypedDict
 
+class ExcelDelimiterAttributesDict(TypedDict):
+    TextFileConsecutiveDelimiter: bool
+    TextFileTabDelimiter: bool
+    TextFileSemicolonDelimiter: bool
+    TextFileCommaDelimiter: bool
+    TextFileSpaceDelimiter: bool
 
-class TextImportAttributesDict(TypedDict):
+class TextImportAttributesDict(ExcelDelimiterAttributesDict):
+    """ *`@extends`* `ExcelDelimiterAttributesDict` """
     FieldNames: bool
     RowNumbers: bool
     FillAdjacentFormulas: bool
@@ -26,18 +29,4 @@ class TextImportAttributesDict(TypedDict):
     TextFileTextQualifier: int
     TextFileTrailingMinusNumbers: bool
     TextFileColumnDataTypes: tuple[int, ...]
-    # ======================================
-    # ExcelDelimiterAttributesDict
-    # ======================================
-    TextFileConsecutiveDelimiter: bool
-    TextFileTabDelimiter: bool
-    TextFileSemicolonDelimiter: bool
-    TextFileCommaDelimiter: bool
-    TextFileSpaceDelimiter: bool
 
-class ExcelDelimiterAttributesDict(TypedDict):
-    TextFileConsecutiveDelimiter: bool
-    TextFileTabDelimiter: bool
-    TextFileSemicolonDelimiter: bool
-    TextFileCommaDelimiter: bool
-    TextFileSpaceDelimiter: bool

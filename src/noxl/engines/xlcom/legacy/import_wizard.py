@@ -6,13 +6,12 @@ import time
 from typing import (Any, Literal)
 from win32com.client import CDispatch
 from pyqi import Array, Csv, String, fs
-from pyqi.types import (Arbitrary, resolve_arbitrary)
 from lute import (LogMsg, get_logger)
 from noxl.constants import vba
 from ..session import ExcelSession
 from .types import (ExcelDelimiterAttributesDict, TextImportAttributesDict)
 
-mlog = get_logger(Path(__file__).parent.parent.stem)
+mlog = get_logger(__file__)
 
 class ConnectionSource(String.BaseEnum):
     TEXT = 'TEXT'
@@ -38,9 +37,9 @@ def text_import(
         src = fs.to_path(src)
         with ExcelSession() as xl:
             column_count = Csv.get_header_length(src, delimiter=delimiter)
-            if (not column_count):
+            if not column_count:
                 raise RuntimeError(LogMsg(
-                    f"Unable to determine positve number of coumns"
+                    "Unable to determine positive number of columns"
                 ))
             wb = xl.excel.Workbooks.Add()
             ws = wb.Worksheets(1)
@@ -63,7 +62,7 @@ def text_import(
             qt.Delete()
             for p in _outpaths:
                 fs.ensure_dir_exists(p.parent)
-                if (not fs.dir_is_writable(p)): 
+                if not fs.is_writable_dir(p.parent):
                     raise RuntimeError(LogMsg(
                         f"parent directory not writable for {p}"
                     ))
@@ -75,10 +74,10 @@ def text_import(
         return written
     except Exception as e:
         raise RuntimeError(LogMsg.err(e,
-            message=f"Failed to execute text import using legacy wizard",
+            message="Failed to execute text import using legacy wizard",
             src=str(src),
             outpath=str(outpath),
-            qualifer=qualifier,
+            qualifier=qualifier,
             encoding=encoding,
             overwrite=overwrite,
         )) from e

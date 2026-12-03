@@ -24,15 +24,16 @@ from ..session import (ExcelSession)
 
 mlog = get_logger(Path(__file__).parent.parent.stem)
 
-def refresh(pt: CDispatch | TableReference) -> bool:
-    if (isinstance(pt, TableReference)):
+def refresh(pt: CDispatch | TableReference, *, save: bool = True) -> bool:
+    if isinstance(pt, TableReference):
         with ExcelSession() as xl:
             wb = xl.resolve_wb_source(pt.wb_source)
             table = wb.Worksheets(pt.sheetname).PivotTables(pt.tablename)
-            return bool(table.RefreshTable())
-    else:
-        return bool(pt.RefreshTable())
-    return False
+            refreshed = bool(table.RefreshTable())
+            if refreshed and save and not xl.is_readonly_workbook(wb):
+                xl.save_workbook(wb)
+            return refreshed
+    return bool(pt.RefreshTable())
 
 # TODO maybe add param 'strict' or '_raise' so can decide if want to throw error when there is
 # something wrong
@@ -103,11 +104,12 @@ def create(options: CreateOptions, /):
                     options.sort.order,
                     options.sort.by
                 )
-            if (options.slicers):
+            if options.slicers:
                 _handle_slicers(wb, dst_ws, pt, options.slicers)
-            xl.save_workbook(wb)
-            time.sleep(1)
-            xl.close_workbook(wb)
+            if options.save_on_close:
+                xl.save_workbook(wb)
+                time.sleep(1)
+            xl.close_workbook(wb, save_changes=False)
     except Exception as e:
         raise RuntimeError(LogMsg.err(
             e, 
@@ -146,18 +148,22 @@ def _handle_axis_fields(
         pf.Position = i
         pf.LayoutForm = f.layout
         pf.RepeatLabels = f.repeat_labels
-        if (f.subtotals):
+        if f.include_new_items_in_filter:
+            pf.IncludeNewItemsInFilter = True
+        if f.subtotals:
             pf.Subtotals = ExcelAggregation.to_subtotals_payload(*f.subtotals)
-        if (not f.item_positions): continue
+        if not f.item_positions:
+            continue
         pivot_items = set(Array.map(pf.PivotItems(), lambda pi: str(pi.Value).casefold()))
         for item, pos in f.item_positions.items():
             invalid_entry = (
                 not isinstance(pos, int) 
                 or str(item).casefold() not in pivot_items
             )
-            if (invalid_entry): continue
-            if (pos < 1): pos = 1
-            if (pos > len(pivot_items)): pos = len(pivot_items)
+            if invalid_entry:
+                continue
+            if pos < 1: pos = 1
+            if pos > len(pivot_items): pos = len(pivot_items)
             pf.PivotItems(item).Position = pos
     return None
 
@@ -170,25 +176,26 @@ def _handle_filter_fields(
         pf = pt.PivotFields(f.field)
         pf.Orientation = FieldType.FILTER
         pf.Position = i
-        if (f.enable_multiple_page_items is not None):
+        if f.enable_multiple_page_items is not None:
             pf.EnableMultiplePageItems = f.enable_multiple_page_items
-        if (f.selection):
+        if f.selection:
             hidden_count: int = 0
             pf.EnableMultiplePageItems = True
             selection = set(Array.map(f.selection, lambda s: s.casefold()))
-            N = len(selection)
-            for pi in pf.PivotItems():
-                if (hidden_count >= N - 1):
+            pivot_items = list(pf.PivotItems())
+            total_items = len(pivot_items)
+            for pi in pivot_items:
+                if str(pi.Value).casefold() in selection:
+                    continue # default Visible=True
+                if hidden_count >= total_items - 1:
                     mlog.debug(LogMsg(
-                        f"Reached limit for number of hidden PivotItems",
+                        "Reached limit for number of hidden PivotItems",
                         field=f.field,
                         selection=f"string[]<{len(f.selection)}> = {f.selection}",
-                        num_pivot_items=N,
+                        num_pivot_items=total_items,
                         hidden_count=hidden_count
                     ))
                     break
-                if (str(pi.Value).casefold() in selection): 
-                    continue # default Visible=True
                 pi.Visible = False
                 hidden_count += 1
     return None
@@ -229,12 +236,10 @@ def _handle_slicers(
                 Width=width,
                 Height=height
             )
-            if (slc.selection):
-                keys = Array.map(slc.selection, lambda s: s.casefold())
-                items = list(slc_cache.SlicerItems)
-                for item in items:
-                    item_key = str(item.Name).casefold()
-                    slc_cache.SlicerItems(item_key).Selected = item_key in keys
+            if slc.selection:
+                keys = {s.casefold() for s in slc.selection}
+                for item in list(slc_cache.SlicerItems):
+                    item.Selected = str(item.Name).casefold() in keys
             current_top += height + spacing
         except Exception as e:
             raise RuntimeError(LogMsg.err(

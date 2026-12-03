@@ -3,21 +3,22 @@
 """
 from __future__ import annotations
 from typing import (
-    Any, Mapping, OrderedDict, Sequence, 
-    Optional, TypeVar, Generic, Union ,TypeAlias, 
+    Any, Sequence, 
+    Union ,TypeAlias, 
     TypeGuard
 )
 from typing_extensions import (TypedDict)
-from dataclasses import (dataclass, field)
+from dataclasses import (dataclass)
 import re
 from openpyxl.utils import (get_column_letter, column_index_from_string, coordinate_to_tuple)
 from lute import LogMsg
-from pyqi import (Json, require)
+from pyqi import (Json, require, guard)
 
 
 
 EXCEL_RC_PAT = re.compile(r"^R(?P<row>\d+)C(?P<col>\d+)$", re.IGNORECASE)
 _LETTER_PAT = re.compile(r"^(?P<col>[A-Z]+)$", re.IGNORECASE)
+_A1_PAT = re.compile(r"^(?P<col>[A-Z]+)(?P<row>\d+)$", re.IGNORECASE)
 
 class CellAddressDict(TypedDict):
     row: str | int
@@ -54,13 +55,13 @@ class CellAddress(Json.Serial[CellAddressDict]):
     @classmethod
     def from_str(cls, addr: str, /) -> CellAddress:
         addr = addr.strip()
-        if (len(addr) < 2):
+        if len(addr) < 2:
             raise ValueError(LogMsg(f"Invalid cell address string: '{addr}'"))
         rc_match = EXCEL_RC_PAT.match(addr)
-        if (rc_match):
+        if rc_match:
             r, c = (int(x) for x in rc_match.groups())
             return cls(row=r, col=c)
-        if (_LETTER_PAT.match(addr[0]) and addr[1:].isdigit()):
+        if _A1_PAT.fullmatch(addr):
             r, c = coordinate_to_tuple(addr)
             return cls(row=r, col=c)
         raise ValueError(LogMsg(
@@ -73,7 +74,7 @@ class CellAddress(Json.Serial[CellAddressDict]):
     def from_dict(cls, addr: Json.JsonDict[CellAddressDict], /) -> CellAddress:
         row = addr["row"]
         col = addr["col"]
-        if (is_valid_row_index(row) and is_valid_col_index(col)):
+        if is_valid_row_index(row) and is_valid_col_index(col):
             return cls(
                 row=int(row),
                 col=(
@@ -87,15 +88,24 @@ class CellAddress(Json.Serial[CellAddressDict]):
     @classmethod
     def from_seq(cls, addr: Sequence[str | int], /) -> CellAddress:
         first, second = addr[:2]
-        if isinstance(first, int):
-            if isinstance(second, int): # (row, col)
+        first_is_int = guard.is_positive_integer(first)
+        second_is_int = guard.is_positive_integer(second)
+        if first_is_int:
+            if second_is_int: # (row, col)
                 return cls(row=first, col=second)
             elif isinstance(second, str):
                 if second.isdigit():
                     return cls(row=first, col=int(second))
                 elif _LETTER_PAT.match(second):
-                    return cls(row=first, col=column_index_from_string(second))
-        if isinstance(first, str) and isinstance(second, int): # (col, row)
+                    return cls(row=first, col=column_index_from_string(second.upper()))
+            else:
+                raise TypeError(LogMsg.bad_arg(
+                    second, 
+                    "second := addr[1]", 
+                    "Unable to resolve CellAddress part from second element of address sequence",
+                    int, str
+                ))
+        if isinstance(first, str) and second_is_int: # (col, row)
             return cls(
                 row=second,
                 col=column_index_from_string(first.upper()),
@@ -182,16 +192,15 @@ ColumnIndex: TypeAlias = str | int
 #     return isinstance(value, (str, int))
 
 
-#TODO: should probably check index >= 1
-
 def is_valid_row_index(value: Any, /) -> TypeGuard[RowIndex]:
     return (
-        isinstance(value, int) 
-        or (isinstance(value, str) and value.isdigit())
+        guard.is_positive_integer(value)
+        or (isinstance(value, str) and value.isdigit() and int(value) >= 1)
     )
 
 def is_valid_col_index(value: Any, /) -> TypeGuard[ColumnIndex]:
-    return (isinstance(value, int)
-        or (isinstance(value, str) and value.isdigit())
+    return (
+        guard.is_positive_integer(value)
+        or (isinstance(value, str) and value.isdigit() and int(value) >= 1)
         or (isinstance(value, str) and bool(_LETTER_PAT.fullmatch(value)))
     )

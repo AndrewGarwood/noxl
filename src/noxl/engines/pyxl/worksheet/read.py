@@ -160,8 +160,8 @@ def _is_empty_cell(
 def row_count(
     src: PyxlWorkbookSource,
     /,
-    *,
     sheetname: str,
+    *,
     origin: CellAddressLike = "A1",
     num_cols: int | None = None,
     is_empty_row: Callable[[Row], bool] = _is_empty_row,
@@ -173,6 +173,7 @@ def row_count(
 def row_count(
     src: PyxlWorksheet,
     /,
+    sheetname: None = None,
     *,
     origin: CellAddressLike = "A1",
     num_cols: int | None = None,
@@ -184,8 +185,8 @@ def row_count(
 def row_count(
     src: PyxlWorksheet | PyxlWorkbookSource,
     /,
-    *,
     sheetname: str | None = None,
+    *,
     origin: CellAddressLike = "A1",
     num_cols: int | None = None,
     is_empty_row: Callable[[Row], bool] = _is_empty_row,
@@ -203,7 +204,7 @@ def row_count(
     Headers are not detected or skipped. Paths are opened read-only; objects are borrowed.
     """
     start = CellAddress.from_any(origin)
-    if (num_cols is not None):
+    if num_cols is not None:
         require.positive_integer(num_cols, "row_count(..., *, <num_cols>, )")
     with _worksheet_context(src, sheetname, read_only=True) as ws:
         last_row = ws.max_row
@@ -214,13 +215,13 @@ def row_count(
                     "(Worksheet.max_row returned None)"
                 ))
             return max(0, last_row - start.row + 1)
-        if (last_row is not None and start.row > last_row):
+        if last_row is not None and start.row > last_row:
             return 0
-        last_col =(
-            ws.max_column if num_cols is None 
-            else start.col + num_cols
+        last_col = (
+            ws.max_column if num_cols is None
+            else start.col + num_cols - 1
         )
-        if (last_col is not None and last_col < start.col):
+        if last_col is not None and last_col < start.col:
             return 0
         with closing(ws.iter_rows(
             min_row=start.row,

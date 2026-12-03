@@ -11,7 +11,7 @@ from typing import (
 )
 from typing_extensions import (TypedDict)
 from pyqi import (Json, String, fs, Array)
-from lute import LogMsg, callsite
+from lute import LogMsg
 from ._cell import *
 
 T = TypeVar('T')
@@ -223,7 +223,7 @@ class SheetLookupOptions(SheetOptions, Json.Serial[SheetLookupOptionsDict]):
                 path=fs.to_path(data["path"]),
                 sheetname=data["sheetname"],
                 key_map=key_map,
-                val_cols=list(set(val_cols))
+                val_cols=list(dict.fromkeys(val_cols))
             )
         except (KeyError, ValueError): raise
         except Exception as e:
@@ -255,8 +255,8 @@ class MappedDataSearchOptionsDict(TypedDict):
     val_cols: NotRequired[list[str]]
     case_sensitive: NotRequired[bool]
     col_offset: NotRequired[int]
-    sheetname_selector: NotRequired[String.StringConditionOptionsDict]
-    column_selector: NotRequired[String.StringConditionOptionsDict]
+    sheetname_selector_options: NotRequired[String.StringConditionOptionsDict]
+    column_selector_options: NotRequired[String.StringConditionOptionsDict]
 
 @dataclass(repr=False)
 class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsDict]):
@@ -311,7 +311,7 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         self.path = fs.to_path(path)
         self.sheetname = sheetname
         self.key_cols = list(String.resolve_str_input(key_cols))
-        self.val_cols = list(String.resolve_str_input(val_cols)) if val_cols is not None else []
+        self.val_cols = list(String.resolve_str_input(val_cols)) if val_cols else []
         self.case_sensitive = case_sensitive
         self.col_offset = col_offset
         self.sheetname_selector_options = sheetname_selector_options
@@ -320,8 +320,16 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
     @classmethod
     def from_dict(cls, data: Json.JsonDict[MappedDataSearchOptionsDict], /):
         try:
-            _sheetname_options = data.get('sheetname_selector_options', None)
-            _column_options = data.get('column_selector_options', None)
+            _sheetname_options = (
+                data.get('sheetname_selector_options')
+                if 'sheetname_selector_options' in data
+                else data.get('sheetname_selector')
+            )
+            _column_options = (
+                data.get('column_selector_options')
+                if 'column_selector_options' in data
+                else data.get('column_selector')
+            )
             return cls(
                 path=fs.to_path(data['path']),
                 sheetname=data.get('sheetname', ''), # 'Sheet1'

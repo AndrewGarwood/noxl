@@ -3,9 +3,8 @@
 """
 
 from dataclasses import (dataclass, field as _field)
-from typing import Optional
 from pyqi.models import BaseIntEnum
-from ....constants.vba import (xlSlicer, xlTimeline)
+from noxl.constants.vba import (xlSlicer, xlTimeline)
 
 
 
@@ -34,9 +33,9 @@ class SlicerOptions:
     """
     ```
     field: str
-    caption: Optional[str] = None
+    caption: str | None = None
     type: SlicerType = SlicerType.SLICER
-    position: Optional[SlicerPosition] = None
+    position: SlicerPosition | None = None
     selection: list[str]=None
     ```
 
@@ -47,9 +46,9 @@ class SlicerOptions:
     - `SlicerCacheType (Optional):` Specifies the type of slicer cache. Use xlSlicer (default) or xlTimeline for date timelines.
     """
     field: str
-    caption: Optional[str] = None
+    caption: str | None = None
     type: SlicerType = SlicerType.SLICER
-    position: Optional[SlicerPosition] = None
+    position: SlicerPosition | None = None
     selection: list[str]=_field(default_factory=list)
 
     def __post_init__(self) -> None:

@@ -34,7 +34,7 @@ def get_value(ws: CDispatch, addr: CellAddressLike, /) -> Any:
     try:
         return get_cell(ws, addr).Value
     except Exception as e:
-        raise Exception(LogMsg.err(
+        raise RuntimeError(LogMsg.err(
             error=e,
             addr=str(addr),
             ws=f"{type(ws)=}"
@@ -69,10 +69,16 @@ def get_current_region(
 ) -> CDispatch:
     """ `typeof range.CurrentRegion == Range` """
     region = ws.Range(get_cell(ws, addr)).CurrentRegion
-    return (
-        region if include_header 
-        else region.Offset(1, 0).Resize(region.Rows.Count - 1, region.Columns.Count)
-    )
+    if include_header:
+        return region
+    row_count = int(region.Rows.Count)
+    if row_count <= 1:
+        raise ValueError(LogMsg(
+            "CurrentRegion has no data rows below header",
+            addr=str(addr),
+            row_count=row_count,
+        ))
+    return region.Offset(1, 0).Resize(row_count - 1, region.Columns.Count)
 
 def get_current_region_dimensions(region: CDispatch, /) -> tuple[int, int]: 
     """ 
@@ -81,13 +87,13 @@ def get_current_region_dimensions(region: CDispatch, /) -> tuple[int, int]:
     """
     try:
         row_count = region.Rows.Count
-        if (not isinstance(row_count, int)):
+        if isinstance(row_count, bool) or not isinstance(row_count, int):
             raise RuntimeError(LogMsg(
-                "region.Rows.Count = rowcount is not an integer",
+                "region.Rows.Count = row_count is not an integer",
                 row_count=annotate(row_count)
             ))
         col_count = region.Columns.Count
-        if (not isinstance(row_count, int)):
+        if isinstance(col_count, bool) or not isinstance(col_count, int):
             raise RuntimeError(LogMsg(
                 "region.Columns.Count = col_count is not an integer",
                 col_count=annotate(col_count)

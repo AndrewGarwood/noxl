@@ -20,10 +20,19 @@ def delete_rows(
     row_min: int=2, 
     row_max: int | None=None
 ) -> PyxlWorksheet:
-    if (isinstance(ws, ReadOnlyWorksheet)):
+    """Delete rows `row_min..row_max` (inclusive, 1-based)."""
+    if isinstance(ws, ReadOnlyWorksheet):
         raise ValueError(LogMsg(f"Worksheet '{ws.title}' is read only"))
-    row_max = row_max if isinstance(row_max, int) else ws.max_row
-    ws.delete_rows(row_min, row_max)
+    if isinstance(row_min, bool) or not isinstance(row_min, int) or row_min < 1:
+        raise ValueError(LogMsg.bad_arg(row_min, "row_min", "must be a positive integer", int))
+    resolved_max = (
+        row_max if (isinstance(row_max, int) and not isinstance(row_max, bool))
+        else ws.max_row
+    )
+    if resolved_max is None or resolved_max < row_min:
+        return ws
+    amount = resolved_max - row_min + 1
+    ws.delete_rows(row_min, amount)
     return ws
 
 def clear_range(

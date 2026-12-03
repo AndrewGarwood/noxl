@@ -2,9 +2,10 @@
 *`@file`* `engines/pyxl/read_data`
 """
 from __future__ import annotations as _annotations
+from contextlib import closing
 from typing import Any, Callable, OrderedDict
-from ...models import (MappedData, MappedDataSearchOptions)
-from pyqi import (Array, export)
+from ...models import (MappedData, MappedDataSearchOptions, normalize_cell_value)
+from pyqi import (Array, Function, export)
 from lute import (LogMsg, annotate)
 from .session import _workbook_context
 from .utils import find_header
@@ -31,13 +32,13 @@ def read_mapped_data(
         with _workbook_context(options.path, read_only=True, data_only=data_only) as wb:
             resolved_sheetname: str | None = None
             _sheetnames = wb.sheetnames
-            if (options.sheetname):
+            if options.sheetname:
                 resolved_sheetname = options.sheetname
-            elif (options.sheetname_selector_options):
+            elif options.sheetname_selector_options:
                 resolved_sheetname = Array.find(_sheetnames, options.sheetname_selector, strict=True)
-            elif (len(wb.sheetnames) == 1):
+            elif len(wb.sheetnames) == 1:
                 resolved_sheetname = _sheetnames[0]
-            if (not resolved_sheetname):
+            if not resolved_sheetname:
                 raise RuntimeError(LogMsg(
                     f"Unable to resolve sheetname for workbook",
                     candidates=_sheetnames,
@@ -45,22 +46,31 @@ def read_mapped_data(
                     sheetname_selector_options=annotate(options.sheetname_selector_options)
                 ))
             ws = wb[resolved_sheetname]
+            norm_header = Function.Partial(
+                normalize_cell_value,
+                case_sensitive=options.case_sensitive,
+            )
             header = find_header(
                 ws,
                 required_headers=options.columns,
                 scan_rows=scan_rows,
                 scan_cols=scan_cols,
+                normalize_header_value=norm_header,
                 col_offset=options.col_offset
             )
+            header_lookup = {
+                norm_header(h): col_idx
+                for h, col_idx in header.columns.items()
+            }
             key_indices = OrderedDict({
-                key: header.columns[key]
+                key: header_lookup[norm_header(key)]
                 for key in options.key_cols
             })
             _val_cols = [*options.val_cols]
-            if (options.column_selector_options is not None):
+            if options.column_selector_options is not None:
                 _val_cols.extend(Array.filter(header.headers, options.column_selector))
             val_indices = OrderedDict({
-                key: header.columns[key]
+                key: header_lookup[norm_header(key)]
                 for key in _val_cols
             })
             columns = [
@@ -71,19 +81,29 @@ def read_mapped_data(
             rows: list[list[Any]] = []
             keys_seen: set[tuple[str,...]] = set()
             data_start_row = header.row + 1
-            for row_idx, r in enumerate(
-                ws.iter_rows(data_start_row, ws.max_row+1, values_only=True),
-                start=data_start_row
-            ):
-                key = tuple(key_normalizer(r[col_idx-1]) for col_idx in key_indices.values())
-                if _key_invalid(key, skip_incomplete_keys):
-                    continue
-                if (key in keys_seen):
-                    raise RuntimeError(LogMsg(
-                        f"Encountered duplicate '{key=} @ {row_idx=}"
-                    ))
-                values = tuple(r[col_idx-1] for col_idx in val_indices.values())
-                rows.append([*key, *values, row_idx])
+            with closing(ws.iter_rows(
+                min_row=data_start_row,
+                max_row=ws.max_row,
+                values_only=True,
+            )) as data_rows:
+                for row_idx, r in enumerate(data_rows, start=data_start_row):
+                    row_len = len(r)
+                    key = tuple(
+                        key_normalizer(r[col_idx - 1] if col_idx - 1 < row_len else None)
+                        for col_idx in key_indices.values()
+                    )
+                    if _key_invalid(key, skip_incomplete_keys):
+                        continue
+                    if key in keys_seen:
+                        raise RuntimeError(LogMsg(
+                            f"Encountered duplicate '{key=} @ {row_idx=}"
+                        ))
+                    keys_seen.add(key)
+                    values = tuple(
+                        r[col_idx - 1] if col_idx - 1 < row_len else None
+                        for col_idx in val_indices.values()
+                    )
+                    rows.append([*key, *values, row_idx])
             return MappedData(rows, columns, header)
     except Exception as e:
         raise RuntimeError(LogMsg.err(

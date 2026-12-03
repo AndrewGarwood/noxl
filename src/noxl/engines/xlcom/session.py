@@ -3,9 +3,7 @@
 """
 from __future__ import annotations
 from dataclasses import dataclass, field
-from typing import (
-    Any, Literal, Optional,
-)
+from typing import (Any, Literal, Sequence)
 from pathlib import Path
 import win32process, pythoncom
 import psutil, gc
@@ -21,7 +19,7 @@ from .types import (ComWorkbookSource, SheetKey)
 from .workbook._sheets import (add_worksheet, resolve_dst_sheet, get_sheetnames)
 from noxl.types import (ExcelSaveTimeoutError, CalculationState)
 
-mlog = get_logger(Path(__file__).parent.stem)
+mlog = get_logger(__file__, name_depth=1)
 
 @dataclass
 class ExcelSession():
@@ -33,9 +31,9 @@ class ExcelSession():
     kill_on_exit: bool = True
     quit_timeout: float = 5.0
 
-    _excel: Optional[win32.CDispatch] = field(default=None, init=False, repr=False)
-    _pid: Optional[int] = field(default=None, init=False)
-    _proc: Optional[psutil.Process] = field(default=None, init=False, repr=False)
+    _excel: win32.CDispatch | None = field(default=None, init=False, repr=False)
+    _pid: int | None = field(default=None, init=False)
+    _proc: psutil.Process | None = field(default=None, init=False, repr=False)
     _workbooks: dict[str, win32.CDispatch] = field(default_factory=dict, init=False, repr=False)
     """ `{ [path: string]: WorkbookComObject }` """
     _coinitialized: bool = field(default=False, init=False)
@@ -82,6 +80,15 @@ class ExcelSession():
             self._cleanup()
             raise
 
+    def _wait_or_kill_process(self) -> None:
+        if self._proc is not None and self._proc.is_running():
+            try:
+                self._proc.wait(timeout=self.quit_timeout)
+            except (psutil.TimeoutExpired, psutil.NoSuchProcess):
+                pass
+        if self.kill_on_exit and self._proc is not None and self._proc.is_running():
+            self.terminate_owned_process()
+
     def _cleanup(self) -> None:
         try:
             if self._excel is not None:
@@ -92,17 +99,17 @@ class ExcelSession():
             self._excel = None
             self._workbooks.clear()
             gc.collect()
-            time.sleep(0.25)
-            if self.kill_on_exit:
-                self.terminate_owned_process()
+            self._wait_or_kill_process()
             if self._coinitialized:
                 pythoncom.CoUninitialize()
                 self._coinitialized = False
+            if self._warning_filters:
+                WarningManager.remove_filter("ignore", *self._warning_filters)
+                self._warning_filters.clear()
 
     def __exit__(self, exc_type, exc, tb) -> bool:
         try:
             self.close_all_workbooks(save_changes=False)
-            time.sleep(1)
             try:
                 if self._excel is not None:
                     self._excel.Quit()
@@ -114,14 +121,13 @@ class ExcelSession():
             self._excel = None
             self._workbooks.clear()
             gc.collect()
-            time.sleep(0.25)
-            if self.kill_on_exit:
-                self.terminate_owned_process()
+            self._wait_or_kill_process()
             if self._coinitialized:
                 pythoncom.CoUninitialize()
                 self._coinitialized = False
-            if (self._warning_filters):
+            if self._warning_filters:
                 WarningManager.remove_filter("ignore", *self._warning_filters)
+                self._warning_filters.clear()
         return False
 
     def _add_warning_filter(self, *substr: str) -> None:
@@ -298,12 +304,11 @@ class ExcelSession():
         result_sheetname: str | None=None
     ):
         """
-        ***@not_implemented***
-
+        Copy or move a worksheet from `src` to `dst` within the same Excel instance.
         - *`@param`* `src (ComWorkbookSource)` - source workbook
         - *`@param`* `src_sheet (SheetKey)` - identifier to get source sheet within `src`
         
-        - for now, requires that source sheetname is not in destination workbook's sheetnames
+        - Requires that source sheetname is not already in destination workbook's sheetnames.
         """
         try:
             src = self.resolve_wb_source(src)
@@ -471,27 +476,28 @@ class ExcelSession():
     def get_addins(self) -> list[win32.CDispatch]:
         count = int(self.excel.COMAddIns.Count)
         addins: list[win32.CDispatch] = []
-        for i in range(0, count+1):
+        for i in range(1, count+1):
             addins.append(self.excel.COMAddIns.Item(i))
         return addins
 
     def get_addin_snapshots(
         self, 
-        attrs: list[str]=["description", "prog_id", "guid", "connect"], 
+        attrs: Sequence[str] | None = None,
         /
     ) -> list[dict[str, Any]]:
+        target_attrs = ("Description", "ProgId", "Guid", "Connect") if attrs is None else tuple(attrs)
         rows: list[dict[str, Any]] = []
         try:
             for addin in self.get_addins():
                 rows.append({
                     k: safe.readattr(addin, k)
-                    for k in attrs
+                    for k in target_attrs
                 })
         except Exception as e:
             rows.append({"error": repr(e)})
         return rows
     
-def _get_pid(excel: win32.CDispatch) -> Optional[int]:
+def _get_pid(excel: win32.CDispatch) -> int | None:
     """
     Return the process id for an Excel Application COM object.
 

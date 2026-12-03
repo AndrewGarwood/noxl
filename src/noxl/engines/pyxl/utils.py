@@ -1,7 +1,7 @@
 """
 *`@file`* `engines/pyxl/utils`
 """
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from typing import (Any, Callable, Literal, OrderedDict, Sequence, overload)
 from pyqi import (Array, Function, require, export)
 from lute import annotate, LogMsg
@@ -160,7 +160,7 @@ def find_header(
                     if (sheetname not in valid_sheetnames):
                         raise KeyError(LogMsg(
                             f"sheetname not found in workbook",
-                            workbook=wb.path,
+                            workbook=annotate(src),
                             sheetname=sheetname,
                             valid_sheetnames=valid_sheetnames
                         ))
@@ -175,9 +175,8 @@ def find_header(
                 else:
                     resolved_sheetname = get_visible_sheetnames(wb)[0]
                 ws = wb[resolved_sheetname]
-            max_scan_row = min(scan_rows, ws.max_row or 1)
-            max_scan_col = min(scan_cols, ws.max_column or 1)
-            _rows = list(ws.iter_rows(values_only=True))
+            max_scan_row = scan_rows if ws.max_row is None else min(scan_rows, ws.max_row)
+            max_scan_col = scan_cols if ws.max_column is None else min(scan_cols, ws.max_column)
             def acc_rowdict(acc: OrderedDict[str, int], curr: Any, i: int):
                 if (not curr): return acc
                 value = str(curr).strip()
@@ -189,22 +188,27 @@ def find_header(
                     normalize_cell_value,
                     case_sensitive=False
                 )
-            header_found: bool = False
-            for row_idx, r in enumerate(_rows[:max_scan_row], start=1):
-                if row_idx > scan_rows:
-                    break
-                row = r[col_offset:max_scan_col]
-                rowdict = Array.reduce(row, acc_rowdict, OrderedDict(), 1+col_offset)
-                norm_row = set(Array.map(rowdict.keys(), normalize_header_value))
-                if (required_headers):
-                    header_found = Array.every(
-                        Array.map(required_headers, normalize_header_value),
-                        lambda h: h in norm_row
-                    )
-                else:
-                    header_found = len(norm_row) >= min_header_len
-                if (header_found):
-                    return HeaderIndex(row_idx, columns=rowdict, sheetname=ws.title)
+            min_col = 1 + col_offset
+            if max_scan_row >= 1 and max_scan_col >= min_col:
+                with closing(ws.iter_rows(
+                    min_row=1,
+                    max_row=max_scan_row,
+                    min_col=min_col,
+                    max_col=max_scan_col,
+                    values_only=True,
+                )) as candidate_rows:
+                    for row_idx, row in enumerate(candidate_rows, start=1):
+                        rowdict = Array.reduce(row, acc_rowdict, OrderedDict(), min_col)
+                        norm_row = set(Array.map(rowdict.keys(), normalize_header_value))
+                        if required_headers:
+                            header_found = Array.every(
+                                Array.map(required_headers, normalize_header_value),
+                                lambda h: h in norm_row
+                            )
+                        else:
+                            header_found = len(norm_row) >= min_header_len
+                        if header_found:
+                            return HeaderIndex(row_idx, columns=rowdict, sheetname=ws.title)
             raise ValueError(LogMsg(
                 f"Unable to find header in target worksheet",
                 max_scan_row=max_scan_row,

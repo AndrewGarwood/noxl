@@ -2,9 +2,9 @@
 *`@file`* `models/cell/value`
 """
 from __future__ import annotations
+from datetime import (date, datetime, time)
 from typing import (
-    Any, Sequence, 
-    Optional, TypeVar, Generic, 
+    Any, Sequence, TypeVar, Generic, 
     NotRequired, Iterable
 )
 from typing_extensions import (TypedDict)
@@ -30,17 +30,17 @@ class CellValue(Json.Serial[CellValueDict], Generic[KT, VT]):
     ```
     key: KT
     value: VT
-    addr: Optional[CellAddress]=None
+    addr: CellAddress | None=None
     ```
     """
-    key: Optional[KT]=None
-    value: Optional[VT]=None
-    addr: Optional[CellAddress]=None
+    key: KT | None=None
+    value: VT | None=None
+    addr: CellAddress | None=None
     def __init__(
         self, 
-        key: Optional[KT], 
-        value: Optional[VT]=None, 
-        addr: Optional[CellAddressLike]=None
+        key: KT | None, 
+        value: VT | None=None, 
+        addr: CellAddressLike | None=None
     ):
         self.key = key or ""
         self.value = value
@@ -49,7 +49,8 @@ class CellValue(Json.Serial[CellValueDict], Generic[KT, VT]):
     def to_dict(self):
         key = (self.key if isinstance(self.key, str) else list(self.key) if isinstance(self.key, Sequence) else "")
         value = (
-            self.value if isinstance(self.value, (int, float, type(None))) 
+            self.value if isinstance(self.value, (int, float, type(None), str)) 
+            else self.value.isoformat() if isinstance(self.value, (date, datetime, time))
             else list(self.value) if isinstance(self.value, Sequence) 
             else str(self.value)
         )
