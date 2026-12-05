@@ -10,7 +10,7 @@ from typing import (
     NotRequired
 )
 from typing_extensions import (TypedDict)
-from pyqi import (Json, String, fs, Array)
+from pyqi import (Json, String, fs, Array, resolve_arbitrary)
 from lute import LogMsg
 from ._cell import *
 
@@ -281,20 +281,56 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
     case_sensitive: bool=False
     col_offset: int = 0
     sheetname_selector_options: String.StringConditionOptions | None = None
+    """the compiled function is not assigned to `self._sheetname_selector`"""
     column_selector_options: String.StringConditionOptions | None = None
-    
+    """the compiled function is not assigned to `self._column_selector`"""
+    _sheetname_selector: Callable[[str], bool] | None = None
+    """
+    when defined, takes precedence over `sheetname_selector_options`
+    """
+    _column_selector: Callable[[str], bool] | None = None
+    """
+    when defined, takes precedence over `column_selector_options`
+    """
+
     
     @property
-    def sheetname_selector(self):
+    def sheetname_selector(self) -> Callable[[str], bool]:
+        """
+        *`@returns`* `self._sheetname_selector` if it is defined, 
+        `else` will try to return `String.compile_condition_options(self.sheetname_selector_options)`
+        - the compiled function is not assigned to `self._sheetname_selector`
+        """
+        if (self._sheetname_selector):
+            return self._sheetname_selector
         if (not self.sheetname_selector_options):
-            raise RuntimeError(LogMsg(f"self.sheetname_selector_options is undefined"))
+            raise RuntimeError(LogMsg(
+                f"self.sheetname_selector_options is undefined", 
+                "and self._sheentame_selector is undefined"
+            ))
         return String.compile_condition_options(self.sheetname_selector_options)
+    @sheetname_selector.setter
+    def sheetname_selector(self, fn: Callable[[str], bool] | None, /):
+        """
+        sets value of `self._sheetname_selector`
+        """
+        self._sheetname_selector = fn
+
 
     @property
-    def column_selector(self):
+    def column_selector(self) -> Callable[[str], bool]:
+        if (self._column_selector):
+            return self._column_selector
         if (not self.column_selector_options):
             raise RuntimeError(LogMsg(f"self.column_selector_options is undefined"))
         return String.compile_condition_options(self.column_selector_options)
+    @column_selector.setter
+    def column_selector(self, fn: Callable[[str], bool] | None, /):
+        """
+        sets value of `self._column_selector`
+        """
+        self._column_selector = fn
+
     
     def __init__(
         self, 
@@ -306,16 +342,20 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         case_sensitive: bool=False,
         col_offset: int = 0,
         sheetname_selector_options: String.StringConditionOptions | None = None,
-        column_selector_options: String.StringConditionOptions | None = None
+        column_selector_options: String.StringConditionOptions | None = None,
+        sheetname_selector: Callable[[str], bool] | None = None,
+        column_selector: Callable[[str], bool] | None = None
     ):
         self.path = fs.to_path(path)
         self.sheetname = sheetname
-        self.key_cols = list(String.resolve_str_input(key_cols))
-        self.val_cols = list(String.resolve_str_input(val_cols)) if val_cols else []
+        self.key_cols = list(resolve_arbitrary(key_cols))
+        self.val_cols = list(resolve_arbitrary(val_cols)) if val_cols else []
         self.case_sensitive = case_sensitive
         self.col_offset = col_offset
         self.sheetname_selector_options = sheetname_selector_options
         self.column_selector_options = column_selector_options
+        self._sheetname_selector = sheetname_selector
+        self._column_selector = column_selector
 
     @classmethod
     def from_dict(cls, data: Json.JsonDict[MappedDataSearchOptionsDict], /):
