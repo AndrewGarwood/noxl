@@ -3,8 +3,9 @@
 """
 from __future__ import annotations as _annotations
 from contextlib import closing
-from typing import Any, Callable, OrderedDict
-from ...models import (MappedData, MappedDataSearchOptions, normalize_cell_value)
+from typing import Any, Callable, Iterable, OrderedDict
+from noxl.models import (MappedData, MappedDataSearchOptions, normalize_cell_value, HeaderIndex)
+from noxl.models._cell import is_empty_cell_value
 from pyqi import (Array, Function, export)
 from lute import (LogMsg, annotate)
 from .session import _workbook_context
@@ -12,6 +13,12 @@ from .utils import find_header
 from .constants import ROW_INDEX_COLUMN
 
 
+def default_stop_reading_on(row: Iterable[Any], header: HeaderIndex, /) -> bool:
+    """
+    - *`@param`* `row` where `row[i]` is a python literal, not `Cell`
+    - *`@returns`* `Array.every(row, is_empty_cell_value)`
+    """
+    return Array.every(row, is_empty_cell_value)
 
 def read_mapped_data(
     options: MappedDataSearchOptions,
@@ -20,12 +27,16 @@ def read_mapped_data(
     scan_rows: int = 10,
     scan_cols: int = 50,
     key_normalizer: Callable[[Any], str] = lambda x: str(x).strip(),
-    skip_incomplete_keys: bool = True
+    skip_incomplete_keys: bool = True,
+    stop_reading_on: Callable[[Iterable[Any], HeaderIndex], bool] | None = default_stop_reading_on
 ) -> MappedData:
     """
-    *`@returns`* `MappedData` `{ rows: list[list[Any]]; columns: list[str]; header: HeaderIndex }`
-    - where `rows[i]` = `{ *RowKey, *(values from val_cols), original_row_index }`
-    - `→ len(rows[i])` = `len(options.key_cols) + len(options.val_cols + selector cols) + 1`
+    - *`@param`* `stop_reading_on (Callable[[Iterable[Any]], bool] | None)`
+        - `if None` read data up to `worksheet.max_row`
+        - `if stop_reading_on(row, header) returns True` then does not append `row` to output and breaks loop
+    - *`@returns`* `MappedData` `{ rows: list[list[Any]]; columns: list[str]; header: HeaderIndex }`
+        - where `rows[i]` = `{ *RowKey, *(values from val_cols), original_row_index }`
+        - `→ len(rows[i])` = `len(options.key_cols) + len(options.val_cols + selector cols) + 1`
     """
     
     try:
@@ -34,7 +45,7 @@ def read_mapped_data(
             _sheetnames = wb.sheetnames
             if options.sheetname:
                 resolved_sheetname = options.sheetname
-            elif options.sheetname_selector_options:
+            elif options.has_sheetname_selector:
                 resolved_sheetname = Array.find(_sheetnames, options.sheetname_selector, strict=True)
             elif len(wb.sheetnames) == 1:
                 resolved_sheetname = _sheetnames[0]
@@ -67,7 +78,7 @@ def read_mapped_data(
                 for key in options.key_cols
             })
             _val_cols = [*options.val_cols]
-            if options.column_selector_options is not None:
+            if options.has_column_selector is not None:
                 _val_cols.extend(Array.filter(header.headers, options.column_selector))
             val_indices = OrderedDict({
                 key: header_lookup[norm_header(key)]
@@ -103,6 +114,11 @@ def read_mapped_data(
                         r[col_idx - 1] if col_idx - 1 < row_len else None
                         for col_idx in val_indices.values()
                     )
+                    _row = [*key, *values, row_idx]
+                    if (stop_reading_on is not None 
+                        and stop_reading_on(_row, header)
+                    ):
+                        break
                     rows.append([*key, *values, row_idx])
             return MappedData(rows, columns, header)
     except Exception as e:
@@ -125,4 +141,4 @@ def _key_invalid(
         )
     )
 
-__all__ = export(read_mapped_data)
+__all__ = export(read_mapped_data, default_stop_reading_on)

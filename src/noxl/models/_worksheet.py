@@ -10,7 +10,7 @@ from typing import (
     NotRequired
 )
 from typing_extensions import (TypedDict)
-from pyqi import (Json, String, fs, Array, resolve_arbitrary)
+from pyqi import (Json, String, fs, Array, resolve_arbitrary, Arbitrary)
 from lute import LogMsg
 from ._cell import *
 
@@ -315,7 +315,14 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         sets value of `self._sheetname_selector`
         """
         self._sheetname_selector = fn
-
+    
+    @property
+    def has_sheetname_selector(self) -> bool:
+        """ whether invoking `self.sheetname_selector` will raise an error """
+        return (
+            self._sheetname_selector is not None 
+            or self.sheetname_selector_options is not None
+        )
 
     @property
     def column_selector(self) -> Callable[[str], bool]:
@@ -330,14 +337,22 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         sets value of `self._column_selector`
         """
         self._column_selector = fn
+    
+    @property
+    def has_column_selector(self) -> bool:
+        """ whether invoking `self.column_selector` will raise an error """
+        return (
+            self._column_selector is not None
+            or self.column_selector_options is not None
+        )
 
     
     def __init__(
         self, 
         path: fs.StrPath, 
         sheetname: str, 
-        key_cols: String.StrInput, 
-        val_cols: String.StrInput | None = None,
+        key_cols: Arbitrary[str], 
+        val_cols: Arbitrary[str] | None = None,
         *,
         case_sensitive: bool=False,
         col_offset: int = 0,
@@ -428,7 +443,7 @@ class MappedData(): # i.e. MappedDataSearchResult
     ```
     """
     rows: list[list[Any]]
-    columns: list[str]
+    columns: list[str] # TODO: rename (HeaderIndex.columns dict[str, int]) to something else
     header: HeaderIndex # from the sheet
     """ 
     use `header.columns[self.columns[i]]` and `rows[i][indexOf('__row_index__')]` 
