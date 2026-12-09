@@ -3,26 +3,35 @@
 """
 from __future__ import annotations
 import time
+from enum import Enum
 from pathlib import Path
-from typing import (Sequence)
+from typing import (Final, Sequence, overload)
 from lute import LogMsg, get_logger
-from pyqi import Array
-from noxl.types import ExcelAggregation
-from .options import *
+from pyqi import Array, export, safe
+from noxl.types import ExcelAggregation, ExcelSortOptions
+from .options import (CreateOptions, TableDestination, TableSource)
+from win32com.client import CDispatch
 from .field import (
     FieldType, 
     FilterFieldOptions, 
     AxisFieldOptions, 
-    AxisFieldType
+    AxisFieldType,
+    Fields
 )
-from .slicer import (SlicerType)
+from .slicer import (SlicerType, SlicerOptions)
 from noxl.constants.vba import *
-from noxl.models._cell import is_empty_cell_value
-from noxl.engines.xlcom.types import (TableReference)
+from noxl.models._cell import is_empty_cell_value, CellAddress
+from noxl.engines.xlcom.types import (ComWorkbookSource, TableReference)
 from .. import workbook
 from ..session import (ExcelSession)
 
 mlog = get_logger(Path(__file__).parent.parent.stem)
+
+
+class _Omitted(Enum):
+    ARGUMENT = 0
+_OMITTED: Final = _Omitted.ARGUMENT
+
 
 def refresh(pt: CDispatch | TableReference, *, save: bool = True) -> bool:
     if isinstance(pt, TableReference):
@@ -33,11 +42,65 @@ def refresh(pt: CDispatch | TableReference, *, save: bool = True) -> bool:
             if refreshed and save and not xl.is_readonly_workbook(wb):
                 xl.save_workbook(wb)
             return refreshed
-    return bool(pt.RefreshTable())
+        return False
+    else:
+        return bool(pt.RefreshTable())
 
-# TODO maybe add param 'strict' or '_raise' so can decide if want to throw error when there is
-# something wrong
-def create(options: CreateOptions, /): 
+
+@overload
+def create(options: CreateOptions, /) -> None: ...
+
+@overload
+def create(*,
+    wb_source: ComWorkbookSource,
+    src: TableSource,
+    dst: TableDestination,
+    fields: Fields,
+    slicers: list[SlicerOptions],
+    sort: ExcelSortOptions | None = None,
+    save_on_close: bool = True,
+    row_grand: bool = True,
+    col_grand: bool = True
+) -> None: ...
+
+def create(
+    options: CreateOptions | _Omitted = _OMITTED,
+    /,
+    *,
+    wb_source: ComWorkbookSource | _Omitted = _OMITTED,
+    src: TableSource | _Omitted = _OMITTED,
+    dst: TableDestination | _Omitted = _OMITTED,
+    fields: Fields | _Omitted = _OMITTED,
+    slicers: list[SlicerOptions] | _Omitted = _OMITTED,
+    sort: ExcelSortOptions | None | _Omitted = _OMITTED,
+    save_on_close: bool | _Omitted = _OMITTED,
+    row_grand: bool | _Omitted = _OMITTED,
+    col_grand: bool | _Omitted = _OMITTED
+) -> None:
+    if options is _OMITTED:
+        if (wb_source is _OMITTED or src is _OMITTED or dst is _OMITTED
+            or fields is _OMITTED or slicers is _OMITTED
+        ):
+            raise TypeError(
+                "create() requires wb_source, src, dst, fields, and slicers "
+                "when CreateOptions is not supplied"
+            )
+        options = CreateOptions(
+            wb_source=wb_source,
+            src=src,
+            dst=dst,
+            fields=fields,
+            slicers=slicers,
+            sort=None if sort is _OMITTED else sort,
+            save_on_close=True if save_on_close is _OMITTED else save_on_close,
+            row_grand=True if row_grand is _OMITTED else row_grand,
+            col_grand=True if col_grand is _OMITTED else col_grand
+        )
+    elif any(arg is not _OMITTED for arg in (
+        wb_source, src, dst, fields, slicers, sort, save_on_close, row_grand, col_grand
+    )):
+        raise TypeError("create() does not accept keywords with positional CreateOptions")
+
     try:
         with ExcelSession() as xl:
             wb = xl.resolve_wb_source(options.wb_source)
@@ -242,16 +305,13 @@ def _handle_slicers(
                     item.Selected = str(item.Name).casefold() in keys
             current_top += height + spacing
         except Exception as e:
-            raise RuntimeError(LogMsg.err(
-                e,
+            raise RuntimeError(LogMsg.err(e,
                 f"Error handling SlicerOptions ({i} / {len(slicers)})",
                 slicer_options=str(slc),
-                wb=str(getattr(wb, "FullName", "<name unretrievable>")),
-                ws=str(getattr(ws, "Name", "<name unretrievable>"))
-            ))
+                wb=safe.readattr(wb, "FullName"),
+                ws=safe.readattr(ws, "Name")
+            )) from e
 
 
 
-__all__ = [ 
-    *[x.__name__ for x in (refresh, create)], # type: ignore
-]
+__all__ = export(refresh, create)

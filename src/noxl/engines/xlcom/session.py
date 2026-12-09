@@ -10,13 +10,13 @@ import psutil, gc
 import time
 import threading
 import win32com.client as win32
-from win32com.client import gencache as win32gencache
+# from win32com.client import gencache as win32gencache
 from lute import (LogMsg, WarningManager, annotate, get_logger)
 from pyqi import (fs, Array, safe, export)
 from noxl.constants import vba
-from noxl.utils.sheetname import get_resolved_sheetname
+# from noxl.utils.sheetname import get_resolved_sheetname
 from .types import (ComWorkbookSource, SheetKey)
-from .workbook._sheets import (add_worksheet, resolve_dst_sheet, get_sheetnames)
+from .workbook._sheets import (get_sheetnames) # add_worksheet, resolve_dst_sheet,
 from noxl.types import (ExcelSaveTimeoutError, CalculationState)
 
 mlog = get_logger(__file__, name_depth=1)
@@ -53,6 +53,7 @@ class ExcelSession():
                 message=f"invalid usage of ExcelSession, must use in with statement"
             ))
         return self._pid
+    
     def __enter__(self) -> ExcelSession:       
         try:
             pythoncom.CoInitialize()
@@ -107,7 +108,7 @@ class ExcelSession():
                 WarningManager.remove_filter("ignore", *self._warning_filters)
                 self._warning_filters.clear()
 
-    def __exit__(self, exc_type, exc, tb) -> bool:
+    def __exit__(self, exc_type, exc, tb) -> bool: # -> Literal[False]
         try:
             self.close_all_workbooks(save_changes=False)
             try:
@@ -217,13 +218,11 @@ class ExcelSession():
                 wb=safe.readattr(wb, "FullName")
             ))
         if not bool(wb.Saved):
-            raise RuntimeError(
-                LogMsg(
-                    "Workbook remains modified after wb.Save() returned",
-                    wb=safe.readattr(wb, "FullName"),
-                    elapsed=elapsed,
-                )
-            )
+            raise RuntimeError(LogMsg(
+                "Workbook remains modified after wb.Save() returned",
+                wb=safe.readattr(wb, "FullName"),
+                elapsed=elapsed,
+            ))
 
     def terminate_owned_process(self) -> bool:
         if self._proc is None or not self._proc.is_running():
@@ -367,24 +366,20 @@ class ExcelSession():
             workbook_count_after = int(self.excel.Workbooks.Count)
 
             if workbook_count_after != workbook_count_before:
-                raise RuntimeError(
-                    LogMsg(
-                        "Worksheet operation unexpectedly created a new workbook",
-                        operation="Copy" if mk_copy else "Move",
-                        workbook_count_before=workbook_count_before,
-                        workbook_count_after=workbook_count_after,
-                    )
-                )
+                raise RuntimeError(LogMsg(
+                    "Worksheet operation unexpectedly created a new workbook",
+                    operation="Copy" if mk_copy else "Move",
+                    workbook_count_before=workbook_count_before,
+                    workbook_count_after=workbook_count_after,
+                ))
 
             if dst_count_after != dst_count_before + 1:
-                raise RuntimeError(
-                    LogMsg(
-                        "Worksheet operation did not add a worksheet to destination",
-                        operation="Copy" if mk_copy else "Move",
-                        dst_count_before=dst_count_before,
-                        dst_count_after=dst_count_after,
-                    )
-                )
+                raise RuntimeError(LogMsg(
+                    "Worksheet operation did not add a worksheet to destination",
+                    operation="Copy" if mk_copy else "Move",
+                    dst_count_before=dst_count_before,
+                    dst_count_after=dst_count_after,
+                ))
 
             expected_src_count_after = (
                 src_count_before
@@ -393,24 +388,20 @@ class ExcelSession():
             )
 
             if src_count_after != expected_src_count_after:
-                raise RuntimeError(
-                    LogMsg(
-                        "Source worksheet count changed unexpectedly",
-                        operation="Copy" if mk_copy else "Move",
-                        src_count_before=src_count_before,
-                        src_count_after=src_count_after,
-                        expected_src_count_after=expected_src_count_after,
-                    )
-                )
+                raise RuntimeError(LogMsg(
+                    "Source worksheet count changed unexpectedly",
+                    operation="Copy" if mk_copy else "Move",
+                    src_count_before=src_count_before,
+                    src_count_after=src_count_after,
+                    expected_src_count_after=expected_src_count_after,
+                ))
 
             if not 1 <= result_index <= dst_count_after:
-                raise RuntimeError(
-                    LogMsg(
-                        "Expected result index is outside destination worksheet bounds",
-                        result_index=result_index,
-                        dst_count=dst_count_after,
-                    )
-                )
+                raise RuntimeError(LogMsg(
+                    "Expected result index is outside destination worksheet bounds",
+                    result_index=result_index,
+                    dst_count=dst_count_after,
+                ))
 
             result_ws = dst.Worksheets(result_index)
 
@@ -418,24 +409,20 @@ class ExcelSession():
             expected_parent = str(dst.FullName)
 
             if result_parent.casefold() != expected_parent.casefold():
-                raise RuntimeError(
-                    LogMsg(
-                        "Resolved result worksheet belongs to an unexpected workbook",
-                        result_sheet=safe.readattr(result_ws, "Name"),
-                        result_parent=result_parent,
-                        expected_parent=expected_parent,
-                    )
-                )
+                raise RuntimeError(LogMsg(
+                    "Resolved result worksheet belongs to an unexpected workbook",
+                    result_sheet=safe.readattr(result_ws, "Name"),
+                    result_parent=result_parent,
+                    expected_parent=expected_parent,
+                ))
             if result_sheetname is not None:
                 result_ws.Name = result_sheetname
             dst.Save()
             if not bool(dst.Saved):
-                raise RuntimeError(
-                    LogMsg(
-                        "Destination workbook remains modified after Save returned",
-                        dst=safe.readattr(dst, "FullName"),
-                    )
-                )
+                raise RuntimeError(LogMsg(
+                    "Destination workbook remains modified after Save returned",
+                    dst=safe.readattr(dst, "FullName"),
+                ))
             return result_ws
         except Exception as e:
             raise RuntimeError(LogMsg.err(e, 

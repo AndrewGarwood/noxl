@@ -266,6 +266,8 @@ Sources: [`pivot/field.py`](../src/noxl/engines/xlcom/pivot/field.py), [`pivot/o
   - For a `TableReference`, opens a new `ExcelSession`, resolves `wb_source`, refreshes `wb.Worksheets(sheetname).PivotTables(tablename)`, and saves via `xl.save_workbook(wb)` when `refreshed and save` and the workbook is writable.
 - `pivot.create(options: CreateOptions, /) -> None`:
   - Opens its own `ExcelSession`, resolves `options.wb_source` and `options.src`, resolves the destination sheet via `workbook.resolve_dst_sheet`, verifies the destination cell is empty (`noxl.models._cell.is_empty_cell_value`), validates or auto-generates `dst_tablename`, creates a PivotCache (`SourceType=xlDatabase, Version=8`) and PivotTable (`DefaultVersion=8`, `xlCompactRow`), applies `row_grand`/`col_grand`, fields (hiding non-selected filter items while guarding against hiding all `PivotItems`), optional `AutoSort`, and slicers (auto-stacking vertically at `left=500.0` when `position` is `None`, setting `item.Selected` directly on each `SlicerItem`), saves when `options.save_on_close=True`, and closes the workbook.
+- `pivot.create(*, wb_source, src, dst, fields, slicers, sort=None, save_on_close=True, row_grand=True, col_grand=True) -> None`:
+  - Runs the same workflow using keyword arguments instead of a `CreateOptions` instance. Supply all five required keywords; use `slicers=[]` if no slicers are needed. Do not mix the two call forms.
 
 ```python
 from pathlib import Path
@@ -290,7 +292,7 @@ pivot.create(opts)
 
 **Notes (`pivot/table.py`):**
 
-- `pivot.create` manages its own `ExcelSession`: pass a file path (`str | Path`) as `options.wb_source`, not a `CDispatch` owned by another session.
+- `pivot.create` manages its own `ExcelSession`: pass a file path (`str | Path`) for `wb_source`, not a `CDispatch` owned by another session.
 
 ---
 
