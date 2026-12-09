@@ -39,7 +39,7 @@ def read_mapped_data(
         - `if None` read data up to `worksheet.max_row`
         - `if stop_reading_on(row, header) returns True` then does not append `row` to output and breaks loop
     - *`@param`* `on_duplicate_key (Literal['raise', 'skip', 'overwrite'] | (tuple[str, ...]) -> tuple[str, ...])`
-        - `(tuple[str, ...]) -> tuple[str, ...])` → `function` that returns a mutated version of the duplicate `key`
+        - `(tuple[str, ...]) -> tuple[str, ...])` → `function` that returns a new/different `key` value
             - `raise ValueError` if return value is equal to the duplicate key (i.e. unchanged)
         - `'skip'` → keep existing entry for `key` and continue to next row (i.e. keep first seen)
         - `'overwrite'` → last value/row for `key` is kept
@@ -119,7 +119,7 @@ def read_mapped_data(
                         r[col_idx - 1] if col_idx - 1 < row_len else None
                         for col_idx in val_indices.values()
                     )
-                    _row = [*key, *values, row_idx]
+                    _row: list[Any] = [*key, *values, row_idx]
                     if (stop_reading_on is not None 
                         and stop_reading_on(_row, header)
                     ):
@@ -134,15 +134,15 @@ def read_mapped_data(
                         elif on_duplicate_key == 'skip':
                             continue
                         elif callable(on_duplicate_key):
-                            permuted_key = on_duplicate_key(key)
-                            if permuted_key == key:
+                            new_key = on_duplicate_key(key)
+                            if new_key == key:
                                 raise ValueError(LogMsg(
-                                    f"Callable on_duplicate_key(key) did not modify the duplicate key",
+                                    f"Callable on_duplicate_key(key) did not return a different key",
                                     on_duplicate_key=annotate(on_duplicate_key),
                                     key=key
                                 ))
-                            rowdict[permuted_key] = _row
-                            keys_seen[permuted_key] = row_idx
+                            rowdict[new_key] = _row
+                            keys_seen[new_key] = row_idx
                             continue
                         # else on_duplicate_key == 'overwrite'
                     keys_seen[key] = row_idx

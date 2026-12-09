@@ -311,9 +311,6 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         return String.compile_condition_options(self.sheetname_selector_options)
     @sheetname_selector.setter
     def sheetname_selector(self, fn: Callable[[str], bool] | None, /):
-        """
-        sets value of `self._sheetname_selector`
-        """
         self._sheetname_selector = fn
     
     @property
@@ -326,16 +323,13 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
 
     @property
     def column_selector(self) -> Callable[[str], bool]:
-        if (self._column_selector):
+        if (self._column_selector is not None):
             return self._column_selector
         if (not self.column_selector_options):
             raise RuntimeError(LogMsg(f"self.column_selector_options is undefined"))
         return String.compile_condition_options(self.column_selector_options)
     @column_selector.setter
     def column_selector(self, fn: Callable[[str], bool] | None, /):
-        """
-        sets value of `self._column_selector`
-        """
         self._column_selector = fn
     
     @property
