@@ -3,7 +3,7 @@
 """
 from __future__ import annotations as _annotations
 from contextlib import closing
-from typing import Any, Callable, Iterable, OrderedDict
+from typing import Any, Callable, Iterable, Literal, OrderedDict
 from noxl.models import (MappedData, MappedDataSearchOptions, normalize_cell_value, HeaderIndex)
 from noxl.models._cell import is_empty_cell_value
 from pyqi import (Array, Function, export)
@@ -28,20 +28,30 @@ def read_mapped_data(
     scan_cols: int = 50,
     key_normalizer: Callable[[Any], str] = lambda x: str(x).strip(),
     skip_incomplete_keys: bool = True,
-    stop_reading_on: Callable[[Iterable[Any], HeaderIndex], bool] | None = default_stop_reading_on
+    stop_reading_on: Callable[[Iterable[Any], HeaderIndex], bool] | None = default_stop_reading_on,
+    on_duplicate_key: (
+        Literal['raise', 'skip', 'overwrite'] 
+        | Callable[[tuple[str,...]], tuple[str,...]]
+        ) = 'raise'
 ) -> MappedData:
     """
     - *`@param`* `stop_reading_on (Callable[[Iterable[Any]], bool] | None)`
         - `if None` read data up to `worksheet.max_row`
         - `if stop_reading_on(row, header) returns True` then does not append `row` to output and breaks loop
+    - *`@param`* `on_duplicate_key (Literal['raise', 'skip', 'overwrite'] | (tuple[str, ...]) -> tuple[str, ...])`
+        - `(tuple[str, ...]) -> tuple[str, ...])` → `function` that returns a mutated version of the duplicate `key`
+            - `raise ValueError` if return value is equal to the duplicate key (i.e. unchanged)
+        - `'skip'` → keep existing entry for `key` and continue to next row (i.e. keep first seen)
+        - `'overwrite'` → last value/row for `key` is kept
+        - `'raise'` → raise `RuntimeError` // TODO: should make a `DuplicateKeyError`
     - *`@returns`* `MappedData` `{ rows: list[list[Any]]; columns: list[str]; header: HeaderIndex }`
         - where `rows[i]` = `{ *RowKey, *(values from val_cols), original_row_index }`
         - `→ len(rows[i])` = `len(options.key_cols) + len(options.val_cols + selector cols) + 1`
     """
     
+    resolved_sheetname: str | None = None
     try:
         with _workbook_context(options.path, read_only=True, data_only=data_only) as wb:
-            resolved_sheetname: str | None = None
             _sheetnames = wb.sheetnames
             if options.sheetname:
                 resolved_sheetname = options.sheetname
@@ -89,8 +99,8 @@ def read_mapped_data(
                 *_val_cols,
                 ROW_INDEX_COLUMN
             ]
-            rows: list[list[Any]] = []
-            keys_seen: set[tuple[str,...]] = set()
+            rowdict: OrderedDict[tuple[str,...], list[Any]] = OrderedDict()
+            keys_seen: dict[tuple[str,...], int] = dict()
             data_start_row = header.row + 1
             with closing(ws.iter_rows(
                 min_row=data_start_row,
@@ -105,11 +115,6 @@ def read_mapped_data(
                     )
                     if _key_invalid(key, skip_incomplete_keys):
                         continue
-                    if key in keys_seen:
-                        raise RuntimeError(LogMsg(
-                            f"Encountered duplicate '{key=} @ {row_idx=}"
-                        ))
-                    keys_seen.add(key)
                     values = tuple(
                         r[col_idx - 1] if col_idx - 1 < row_len else None
                         for col_idx in val_indices.values()
@@ -119,13 +124,36 @@ def read_mapped_data(
                         and stop_reading_on(_row, header)
                     ):
                         break
-                    rows.append([*key, *values, row_idx])
-            return MappedData(rows, columns, header)
+                    if key in keys_seen:
+                        if on_duplicate_key == 'raise':
+                            raise RuntimeError(LogMsg(
+                                f"Encountered duplicate key='{key}' @ {row_idx=}",
+                                previous_row_index=keys_seen[key],
+                                resolved_sheetname=resolved_sheetname
+                            ))
+                        elif on_duplicate_key == 'skip':
+                            continue
+                        elif callable(on_duplicate_key):
+                            permuted_key = on_duplicate_key(key)
+                            if permuted_key == key:
+                                raise ValueError(LogMsg(
+                                    f"Callable on_duplicate_key(key) did not modify the duplicate key",
+                                    on_duplicate_key=annotate(on_duplicate_key),
+                                    key=key
+                                ))
+                            rowdict[permuted_key] = _row
+                            keys_seen[permuted_key] = row_idx
+                            continue
+                        # else on_duplicate_key == 'overwrite'
+                    keys_seen[key] = row_idx
+                    rowdict[key] = _row
+            return MappedData(list(rowdict.values()), columns, header)
     except Exception as e:
         raise RuntimeError(LogMsg.err(
             e, 
             f"Failed to read data from worksheet",
-            options=str(options)
+            options=str(options),
+            resolved_sheetname=resolved_sheetname,
         )) from e
 
 def _key_invalid(
