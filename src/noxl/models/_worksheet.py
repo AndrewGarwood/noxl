@@ -10,7 +10,7 @@ from typing import (
     NotRequired
 )
 from typing_extensions import (TypedDict)
-from pyqi import (Json, String, fs, Array, resolve_arbitrary, Arbitrary)
+from pyqi import (Json, String, fs, Array, resolve_arbitrary, Arbitrary, export)
 from lute import LogMsg
 from ._cell import *
 
@@ -21,12 +21,15 @@ VT = TypeVar('VT')
 
 class SheetRangeDict(TypedDict):
     sheetname: str
-    origin: NotRequired[str | list[int] | list[str | int]]
+    origin: CellAddressLike
     num_cols: NotRequired[int]
 
 @dataclass(repr=False)
 class SheetRange(Json.Serial[SheetRangeDict]):
     """
+    `@dataclass(repr=False)`
+    - *`@extends`* `Json.Serial[SheetRangeDict]`
+    
     - *`@property`* `sheetname` `(str)`
     - *`@property`* `origin` `(CellAddressLike) default = 'A2'`
     - *`@property`* `num_cols` `(int | None) default = None`
@@ -49,21 +52,21 @@ class SheetRange(Json.Serial[SheetRangeDict]):
         except Exception as e:
             raise RuntimeError(LogMsg.err(error=e, data=data)) from e
 
-    @classmethod
-    def range_dict(cls, data: dict[str, SheetRangeDict]) -> SheetRangeDictionary:
-        result: SheetRangeDictionary = {}
-        for key, val in data.items():
-            result[key] = cls.from_dict(val)
-        return result
+#     @classmethod
+#     def range_dict(cls, data: dict[str, SheetRangeDict]) -> SheetRangeDictionary:
+#         result: SheetRangeDictionary = {}
+#         for key, val in data.items():
+#             result[key] = cls.from_dict(val)
+#         return result
 
-SheetRangeDictionary: TypeAlias = dict[str, SheetRange]
-""" e.g. `{ [txnId: string]: SheetRangeSpec }` """
+# SheetRangeDictionary: TypeAlias = dict[str, SheetRange]
+# """ e.g. `{ [txnId: string]: SheetRangeSpec }` """
 
 
-class SheetCopyEndpointDict(TypedDict):
+class SheetCopyEndpointDict(SheetRangeDict):
     path: str
     sheetname: str
-    origin: NotRequired[str | list[str | int]]
+    origin: CellAddressLike
     num_cols: NotRequired[int]
 
 @dataclass(repr=False)
@@ -110,7 +113,10 @@ class SheetCopyEndpoint(Json.Serial[SheetCopyEndpointDict]):
             )
         except (KeyError, ValueError): raise
         except Exception as e:
-            raise RuntimeError(LogMsg.err(error=e, data=Json.serialize(data))) from e
+            raise RuntimeError(LogMsg.err(e,
+                f"Failed to construct {cls.__name__}", 
+                received=Json.serialize(data)
+            )) from e
 
 
 class SheetCopyRequestDict(TypedDict):
@@ -261,7 +267,7 @@ class MappedDataSearchOptionsDict(TypedDict):
 @dataclass(repr=False)
 class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsDict]):
     """
-    *`@extends`* `SheetOptions`
+    *`@extends`* `SheetOptions, Json.Serial[MappedDataSearchOptionsDict]`
     ```
     path: Path
     sheetname: str
@@ -444,3 +450,13 @@ class MappedData(): # i.e. MappedDataSearchResult
     to reconstruct `CellAddress` in original sheet
     - where `columns[i] != '__row_index__'` and `columns[i]` in `MappedDataSearchOptions.columns`
     """
+
+
+
+__all__ = export(
+    SheetRange, SheetRangeDict, 
+    SheetCopyEndpointDict, SheetCopyEndpoint, SheetCopyRequest, SheetCopyRequestDict, SheetCopyResult, 
+    SheetOptions,
+    SheetLookupOptionsDict, SheetLookupOptions,
+    MappedDataSearchOptionsDict, MappedDataSearchOptions, MappedData
+)

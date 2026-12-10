@@ -126,10 +126,11 @@ def read_mapped_data(
                         break
                     if key in keys_seen:
                         if on_duplicate_key == 'raise':
-                            raise RuntimeError(LogMsg(
-                                f"Encountered duplicate key='{key}' @ {row_idx=}",
+                            raise RuntimeError(LogMsg( # DuplicateKeyError
+                                f"Encountered duplicate key={key} @ {row_idx=}",
                                 previous_row_index=keys_seen[key],
-                                resolved_sheetname=resolved_sheetname
+                                previous_row=rowdict[key],
+                                current_row=_row
                             ))
                         elif on_duplicate_key == 'skip':
                             continue

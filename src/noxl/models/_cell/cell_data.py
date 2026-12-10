@@ -4,14 +4,14 @@
 """
 from __future__ import annotations
 from typing import (
-    Any, Mapping, OrderedDict, Self, TypeVar, Generic
+    Any, Mapping, OrderedDict, Self, TypeVar, Generic, NotRequired
 )
 from typing_extensions import (TypedDict)
 from ..types import (RowKey)
 from .address import (CellAddress)
 from .value import (CellValue)
 from dataclasses import (dataclass, field)
-from pyqi import Json, Array, export
+from pyqi import Json, Array, export, require
 
 KT = TypeVar('KT', bound=str | RowKey)
 VT = TypeVar('VT')
@@ -19,21 +19,34 @@ VT = TypeVar('VT')
 class HeaderIndexDict(TypedDict):
     row: int
     columns: dict[str, int]
+    sheetname: NotRequired[str]
+    
 
 @dataclass(repr=False)
-class HeaderIndex():
+class HeaderIndex(Json.Serial[HeaderIndexDict]):
     """
+    - `@dataclass(repr=False)`
+    - *`@extends`* `Json.Serial[HeaderIndexDict]`
     ```
     row: int
     columns: OrderedDict[str, int] = field(default_factory=OrderedDict)
+    sheetname: str = "Sheet1"
 
     - @property def headers(self) -> tuple[str, ...]
     - @property def header_cells(self) -> tuple[CellValue[str, str], ...]
     ```
     """
     row: int
-    sheetname: str
     columns: OrderedDict[str, int] = field(default_factory=OrderedDict)
+    sheetname: str = "Sheet1"
+
+    @classmethod
+    def from_dict(cls, data: HeaderIndexDict | dict[str, Any]) -> Self:
+        return cls(
+            row=require.positive_integer(data['row']),
+            columns=OrderedDict(**data['columns']),
+            sheetname=data.get('sheetname', 'Sheet1')
+        )
 
     @property
     def headers(self):
@@ -61,6 +74,9 @@ class HeaderIndex():
         return self.origin.offset(rows=row_offset, cols=col_offset)
 
 class MappedCellDataDict(TypedDict):
+    """
+    **`@deprecated`**
+    """
     sheetname: str
     header: HeaderIndexDict
     data: dict[Any, Any]
@@ -68,6 +84,7 @@ class MappedCellDataDict(TypedDict):
 @dataclass(repr=False)
 class MappedCellData(Json.Serial[MappedCellDataDict], Generic[KT, VT]):
     """
+    **`@deprecated`**
     ```
     sheetname: str
     header: HeaderIndex

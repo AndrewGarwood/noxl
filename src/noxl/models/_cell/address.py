@@ -12,7 +12,7 @@ from dataclasses import (dataclass)
 import re
 from openpyxl.utils import (get_column_letter, column_index_from_string, coordinate_to_tuple)
 from lute import LogMsg
-from pyqi import (Json, require, guard)
+from pyqi import (Json, require, guard, export)
 
 
 
@@ -24,11 +24,11 @@ class CellAddressDict(TypedDict):
     row: str | int
     col: str | int
 
+RawCellAddress: TypeAlias = CellAddressDict | str | Sequence[str | int]
+
 CellAddressLike: TypeAlias = Union[
     "CellAddress", 
-    CellAddressDict, 
-    str, 
-    Sequence[str | int]
+    RawCellAddress
 ]
 """ 
 - `CellAddress`
@@ -204,3 +204,14 @@ def is_valid_col_index(value: Any, /) -> TypeGuard[ColumnIndex]:
         or (isinstance(value, str) and value.isdigit() and int(value) >= 1)
         or (isinstance(value, str) and bool(_LETTER_PAT.fullmatch(value)))
     )
+
+__all__ = export(
+    "EXCEL_RC_PAT", 
+    "_LETTER_PAT", 
+    "_A1_PAT", 
+    CellAddress,
+    CellAddressDict, 
+    "RawCellAddress", "CellAddressLike", 
+    "RowIndex", "ColumnIndex", 
+    is_valid_row_index, is_valid_col_index
+)
