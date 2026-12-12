@@ -7,12 +7,16 @@ from dataclasses import dataclass, field
 from typing import (
     Any, Callable, Mapping,
     TypeVar, Generic,TypeAlias, 
-    NotRequired
+    NotRequired, Self, Iterable
 )
 from typing_extensions import (TypedDict)
 from pyqi import (Json, String, fs, Array, resolve_arbitrary, Arbitrary, export)
 from lute import LogMsg
-from ._cell import *
+from noxl.models._cell import (
+    CellAddress, CellAddressLike, HeaderIndex, CellValue
+)
+from noxl.models.types import (RowKey)
+
 
 T = TypeVar('T')
 KT = TypeVar('KT', bound=str | RowKey)

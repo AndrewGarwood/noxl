@@ -1,5 +1,5 @@
 """
-*`@package`* `noxl/__init__`
+*`@package`* `noxl`
 """
 
 from .types import * # (types.py imports models) from .models import *

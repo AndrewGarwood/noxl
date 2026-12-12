@@ -1,5 +1,5 @@
 """
-*`@file`* `noxl/types.py`
+*`@file`* `noxl/types`
 """
 from __future__ import annotations
 from .constants import vba
@@ -9,13 +9,27 @@ from typing import Any
 from pyqi import (BaseIntEnum, MetaEnum, SortOptions)
 
 
-class CalculationState(BaseIntEnum): # from vba Eenum XlCalculationState
+class CalculationState(BaseIntEnum):
+    """
+    ```
+    # from vba Eenum XlCalculationState
+    DONE = vba.xlDone # 0
+    CALCULATING = vba.xlCalculating # 1
+    PENDING = vba.xlPending # 2
+    ```
+    """
     DONE = vba.xlDone
     CALCULATING = vba.xlCalculating
     PENDING = vba.xlPending
 
 
 class LayoutForm(BaseIntEnum):
+    """
+    ```
+    TABULAR = vba.xlTabular # 0
+    OUTLINE = vba.xlOutline # 1
+    ```
+    """
     TABULAR = vba.xlTabular
     OUTLINE = vba.xlOutline
 
@@ -29,21 +43,46 @@ class ExcelSortOrder(BaseIntEnum):
     ASC = vba.xlAscending
     DSC = vba.xlDescending
 
-
 class ExcelSortOptions(SortOptions[ExcelSortOrder]):
     ...
 
 @dataclass(frozen=True)
 class FunctionMeta:
+    """
+    `@dataclass(frozen=True)`
+    """
     display_name: str
     subtotals_payload_index: int=0
 
 # pylance error: ExcelAggregation(MetaEnum[int, FunctionMeta])
 class ExcelAggregation(MetaEnum):
-    """ `MetaEnum[int, FunctionMeta]` """
+    """ 
+    `MetaEnum[int, FunctionMeta]` 
+    ```
+    class ExcelAggregation(
+        value: int,
+        meta: FunctionMeta
+    ): ...
+    class FunctionMeta( # frozen dataclass
+        display_name: str,
+        subtotals_payload_index: int = 0
+    ): ...
+    
+    SUM = (vba.xlSum, FunctionMeta("Sum", 1))
+    COUNT = (vba.xlCount, FunctionMeta("Count", 2))
+    AVERAGE = (vba.xlAverage, FunctionMeta("Average", 3))
+    MAX = (vba.xlMax, FunctionMeta("Max", 4))
+    MIN = (vba.xlMin, FunctionMeta("Min", 5))
+    PRODUCT = (vba.xlProduct, FunctionMeta("Product", 6))
+    COUNT_NUMS = (vba.xlCountNums, FunctionMeta("Count Numbers", 7))
+    STDEV = (vba.xlStDev, FunctionMeta("StdDev", 8))
+    STDEVP = (vba.xlStDevP, FunctionMeta("StdDevP", 9))
+    VAR = (vba.xlVar, FunctionMeta("Var", 10))
+    VARP = (vba.xlVarP, FunctionMeta("VarP", 11))
+    ```
+    """
     _value_: int
     meta: FunctionMeta
-
     SUM = (vba.xlSum, FunctionMeta("Sum", 1))
     COUNT = (vba.xlCount, FunctionMeta("Count", 2))
     AVERAGE = (vba.xlAverage, FunctionMeta("Average", 3))

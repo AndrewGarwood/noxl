@@ -57,7 +57,7 @@ def rows(
     sheetname: str,
     origin: CellAddressLike="A1", 
     max_cols: int | None=None, 
-    values_only: Literal[True]=True
+    values_only: bool=True
 ) -> list[Row]: ...
 
 @overload
