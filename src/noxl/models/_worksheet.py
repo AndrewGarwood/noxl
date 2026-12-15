@@ -67,6 +67,7 @@ class SheetRange(Json.Serial[SheetRangeDict]):
 
 
 class SheetCopyEndpointDict(SheetRangeDict):
+    """ *`@extends`* `SheetRangeDict` """
     path: str
     sheetname: str
     origin: CellAddressLike
@@ -74,18 +75,31 @@ class SheetCopyEndpointDict(SheetRangeDict):
 
 # TODO: maybe add sheetname_selector_options and sheetname_selector 
 # like in MappedDataSearchOptions 
-@dataclass(repr=False)
 class SheetCopyEndpoint(Json.Serial[SheetCopyEndpointDict]):
     """
-    - *`@property`* `path` `(Path)`
-    - *`@property`* `sheetname` `(str)`
-    - *`@property`* `origin` `(CellAddressLike) default = 'A2'`
-    - *`@property`* `num_cols` `(int | None) default = None`
+    *`@extends`* `Json.Serial[SheetCopyEndpointDict]`
+    ```
+    path: Path # defaults to Path()
+    sheetname: str # defaults to 'Sheet 1'
+    origin: CellAddressLike # defaults to 'A2'
+    num_cols: int | None = None # defaults to None
+    ```
     """
+    path: Path
     sheetname: str
     origin: CellAddressLike
-    path: Path = field(default_factory=Path)
     num_cols: int | None = None
+
+    def __init__(self,
+        path: Path | None = None,
+        sheetname: str="Sheet 1",
+        origin: CellAddressLike = "A2",
+        num_cols: int | None = None
+    ):
+        self.path = path or Path()
+        self.sheetname = sheetname
+        self.origin = origin
+        self.num_cols = num_cols
 
     @classmethod
     def from_range_spec(
@@ -96,10 +110,11 @@ class SheetCopyEndpoint(Json.Serial[SheetCopyEndpointDict]):
     ) -> SheetCopyEndpoint:
         path = fs.to_path(path)
         if (require_absolute and not path.is_absolute()):
-            raise ValueError(LogMsg(
-                f"Invalid arg 'path'",
-                expected="absolute path",
-                received=f"{str(path)=}"
+            raise ValueError(LogMsg.bad_arg(
+                path, 
+                "path", 
+                "require_absolute==True and path is not absolute", 
+                Path
             ))
         return cls(
             path=path,
@@ -130,6 +145,9 @@ class SheetCopyRequestDict(TypedDict):
 
 @dataclass(repr=False)
 class SheetCopyRequest(Json.Serial[SheetCopyRequestDict]):
+    """
+    *`@extends`* `Json.Serial[SheetCopyRequestDict]`
+    """
     src: SheetCopyEndpoint
     dst: SheetCopyEndpoint
 
@@ -142,7 +160,7 @@ class SheetCopyRequest(Json.Serial[SheetCopyRequestDict]):
 
 
 @dataclass
-class SheetCopyResult:
+class SheetCopyDetails:
     """
     ```
     src_path: Path
@@ -415,7 +433,8 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         except (KeyError, ValueError): raise
         except Exception as e:
             raise RuntimeError(LogMsg.err(
-                error=e, 
+                e, 
+                f"Failed to construct MappedDataSearchOptions from object",
                 received=str(data)
             )) from e
         
@@ -430,7 +449,7 @@ class MappedDataSearchOptions(SheetOptions, Json.Serial[MappedDataSearchOptionsD
         - *`@raises`* `RuntimeError` if selector is undefined
         """
         if (not self.column_selector_options):
-            raise RuntimeError(LogMsg(f"self.colu,m_selector_options is undefined"))
+            raise RuntimeError(LogMsg(f"self.column_selector_options is undefined"))
         return Array.filter(candidates, self.column_selector)
 
     def get_sheetname_selection(self, candidates: Iterable[str]) -> list[str]:
@@ -464,7 +483,7 @@ class MappedData(): # i.e. MappedDataSearchResult
 
 __all__ = export(
     SheetRange, SheetRangeDict, 
-    SheetCopyEndpointDict, SheetCopyEndpoint, SheetCopyRequest, SheetCopyRequestDict, SheetCopyResult, 
+    SheetCopyEndpointDict, SheetCopyEndpoint, SheetCopyRequest, SheetCopyRequestDict, SheetCopyDetails, 
     SheetOptions,
     SheetLookupOptionsDict, SheetLookupOptions,
     MappedDataSearchOptionsDict, MappedDataSearchOptions, MappedData

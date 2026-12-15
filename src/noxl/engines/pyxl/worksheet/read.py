@@ -10,7 +10,8 @@ from pyqi import (export, guard, require)
 from openpyxl.utils import (get_column_letter)
 from openpyxl.cell import Cell as PyxlCell
 from noxl.models import (CellAddress, CellAddressLike, HeaderIndex, normalize_cell_value)
-from ..types import (PyxlWorkbook, PyxlWorksheet, PyxlWorkbookSource, Row)
+from ..types import (PyxlWorkbook, PyxlWorksheet, PyxlWorkbookSource)
+from noxl.models.types import Row
 from ..session import _workbook_context
 
 mlog = get_logger(__file__)
@@ -38,7 +39,7 @@ def _worksheet_context(
             raise TypeError(LogMsg(f"Sheet '{sheetname}' is not a worksheet"))
         yield ws
 
-# kinda unnecessary but useful if don't want to type ws.cell(...).value all the time 
+# unnecessary but use if don't want to type ws.cell(...).value all the time 
 def cell_value(ws: PyxlWorksheet, /, row: int, column: int) -> Any:
     """ 
     *`@returns`* `ws.cell(row, column).value`

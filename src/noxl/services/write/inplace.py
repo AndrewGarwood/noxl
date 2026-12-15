@@ -1,5 +1,5 @@
 """
-*`@file`* `services/writing/inplace`
+*`@file`* `services/write/inplace`
 - motivation: when have to conform to existing practice of using single excel file 
 for a business process.
 """
@@ -10,12 +10,14 @@ from typing import (Any, Callable, Sequence, overload)
 from openpyxl.worksheet.worksheet import Worksheet as PyxlWorksheet
 from openpyxl.workbook import Workbook as PyxlWorkbook
 from noxl.engines import pyxl, xlcom
-from noxl.models import (SheetCopyEndpoint, SheetCopyRequest, SheetCopyResult)
-from pyqi import (RetryOptions, Array, fs, require, Function)
+from noxl.models import (SheetCopyEndpoint, SheetCopyRequest, SheetCopyDetails, Row)
+from pyqi import (RetryOptions, Array, fs, require, Function, Result)
 from lute import (LogMsg, get_logger, annotate)
 
-from .types import EndpointMetaDict, SkipRowReplacementPredicate
+from .types import EndpointMetaDict, SkipRowReplacementPredicate, EndpointCache
 from .retry_save import save_with_retry
+
+_WRITE_TIMEOUT_SECONDS = 300
 
 @overload
 def replace_rows(
@@ -33,43 +35,69 @@ def replace_rows(
     dst: SheetCopyEndpoint,
     retry: RetryOptions | None = None,
     values_only: bool=True,
-
 ) -> Any: ...
-
 
 def replace_rows(
     options: SheetCopyRequest | None = None,
     /,
-    src: SheetCopyEndpoint | None = None,
+    src: SheetCopyEndpoint 
+        | Sequence[Row] 
+        | Callable[..., Sequence[Row]] 
+        | None = None,
     dst: SheetCopyEndpoint | None = None,
     retry: RetryOptions | None = None,
-    values_only: bool=True,
-    cache: dict[str, dict[str, EndpointMetaDict]] | None = None,
+    values_only: bool | None=True,
+    cache: EndpointCache | None = None,
     skip_condition: SkipRowReplacementPredicate | None = None,
-):
+) -> tuple[
+    Result[SheetCopyDetails], 
+    EndpointCache
+]:
+    """
+    - *`@note`* positional arg `options` is mutually exclusive with kwargs `src` and `dst`
+    - *`@param`* `cache` `EndpointCache := dict[str, dict[str, EndpointMetaDict]]`
+    ```
+    """
     if Array.every((options, src, dst)):
-        raise RuntimeError(LogMsg(
+        raise ValueError(LogMsg(
             f"Invalid arguments:",
             "providing values for each of `options`, `src`, and `dst` is not supported",
-            "positional arg `options` is mutually exclusive with kwawrgs `src` and `dst`"
+            "positional arg `options` is mutually exclusive with kwargs `src` and `dst`"
         ))
-    src = options.src if options else src
+    _src = options.src if options else src
+    src_rows: list[Row] = []
     dst = options.dst if options else dst
-    if (not src or not dst):
+    if (not _src or not dst):
         raise ValueError(LogMsg(
             f"Invalid arguments",
             "Unable to resolve (src: SheetCopyEndpoint) and (dst: SheetCopyEndpoint)"
         ))
     retry = retry or RetryOptions(timeout=120, max_attempts=3)
-    raise NotImplementedError()
+    if not cache: 
+        cache = dict()
     try:
-        src_rows = pyxl.read_rows(
-            src.path, 
-            sheetname=src.sheetname, 
-            origin=src.origin, 
-            max_cols=src.num_cols, 
-            values_only=values_only
-        )
+        if (isinstance(_src, Sequence)):
+            src_rows = list(_src)
+            _src = SheetCopyEndpoint(
+                sheetname="<row_sequence>",
+                path=Path("<row_sequence>"),
+                origin="A2"
+            )
+        elif isinstance(_src, SheetCopyEndpoint):
+            src_rows = pyxl.read_rows(
+                _src.path, 
+                sheetname=_src.sheetname, 
+                origin=_src.origin, 
+                max_cols=_src.num_cols, 
+                values_only=(values_only if values_only is not None else True)
+            ) 
+        elif callable(_src):
+            src_rows = list(_src())
+            _src = SheetCopyEndpoint(
+                sheetname="<callable>",
+                path=Path("<callable>"),
+                origin="A2"
+            )
         if not src_rows:
             raise RuntimeError(LogMsg(
                 f"list[Row] from src endpoint is empty"
@@ -80,8 +108,6 @@ def replace_rows(
             num_cols_to_clear, 
             f"num_cols_to_clear = dst.num_cols or max(len(r) for r in src_rows)"
         )
-        if not cache: 
-            cache = dict()
         key = fs.normalized(dst.path)
         if not key in cache:
             cache[key] = dict()
@@ -96,38 +122,80 @@ def replace_rows(
         existing_dst_row_count = cache[key][dst.sheetname]['row_count']
         if (skip_condition is not None 
             and skip_condition(
-                src, 
+                _src, #  if isinstance(_src, SheetCopyEndpoint) else SheetCopyEndpoint(sheetname="src-sheetname", path=Path("src-path"))
                 dst, 
                 src_rows=src_rows, 
                 dst_row_count=existing_dst_row_count
             )
         ):
-            return SheetCopyResult(
-                src_path=src.path, 
-                src_sheetname=src.sheetname, 
+            details = SheetCopyDetails(
+                src_path=_src.path, 
+                src_sheetname=_src.sheetname, 
                 dst_path=dst.path, 
                 dst_sheetname=dst.sheetname, 
                 curr_rows=src_rows, 
                 prev_row_count=existing_dst_row_count, 
                 skipped=True, 
-                skip_reason=LogMsg(f"SkipRowReplacementPredicate returned True")
+                skip_reason=f"SkipRowReplacementPredicate returned True"
             )
+            return Result.ok(
+                replace_rows, 
+                data=details,
+                message=LogMsg(f"row replacement operation skipped")
+            ), cache
         rows_to_clear = max(existing_dst_row_count, len(src_rows))
-        save_with_retry(
+        write_successful, last_result, last_error = save_with_retry(
             Function.Deferred(
                 _replace_dst_rows,
                 dst=dst, 
                 src_rows=src_rows,
                 rows_to_clear=rows_to_clear,
                 cols_to_clear=num_cols_to_clear,
-                timeout=retry.timeout
+                timeout=_WRITE_TIMEOUT_SECONDS
             ),
             retry,
-            is_success=None
+            is_success=lambda x: isinstance(x, bool) and x == True
         )
-        
+        return (
+            (Result.ok(
+                replace_rows,
+                data=SheetCopyDetails(
+                    src_path=_src.path, 
+                    src_sheetname=_src.sheetname, 
+                    dst_path=dst.path, 
+                    dst_sheetname=dst.sheetname, 
+                    curr_rows=src_rows, 
+                    prev_row_count=existing_dst_row_count, 
+                    skipped=False, 
+                ),
+                message=LogMsg(
+                    f"Successfully replaced {existing_dst_row_count} row(s) in"
+                    f"dst '{dst.path.name}' with {len(src_rows)} row(s) from src"
+                )
+            ), cache)
+            if write_successful 
+            else (Result.fail(
+                replace_rows,
+                data=None,
+                message=LogMsg(
+                    f"Failed to write src row data to destination",
+                    "write_successful=save_with_retry().0 is False",
+                    retry=str(retry)
+                ),
+                error=last_error,
+                last_result=str(last_result)
+            ), cache)
+        )
     except Exception as e:
-        raise e
+        return (Result.fail(
+            replace_rows, 
+            message=LogMsg(
+                f"Encountered unexpected error during row replacement"
+                ),
+            error=e,
+            src=annotate(src),
+            dst=annotate(dst)
+        ), cache)
 
 
 def _replace_dst_rows(
@@ -135,8 +203,8 @@ def _replace_dst_rows(
     dst: SheetCopyEndpoint,
     rows_to_clear: int,
     cols_to_clear: int,
-    timeout: float
-) -> None:
+    timeout: float = _WRITE_TIMEOUT_SECONDS
+) -> bool:
     try:
         fs.wait_for_file_unlock(dst.path)
         with xlcom.ExcelSession() as xl:
@@ -164,9 +232,11 @@ def _replace_dst_rows(
             xl.wait_for_idle()
             xl.save_workbook(wb, timeout=timeout)
             xl.wait_for_idle()
+        return True
     except Exception:
-        raise
+        return False
     
+
 
 def _get_row_count_from_snapshot(
     dst: SheetCopyEndpoint, 
@@ -183,3 +253,6 @@ def _get_row_count_from_snapshot(
             num_cols=min(5, num_cols_to_clear)
         )
         return _row_count
+
+
+__all__ = ["replace_rows"]

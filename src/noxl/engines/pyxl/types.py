@@ -10,7 +10,12 @@ from openpyxl.worksheet._read_only import (ReadOnlyWorksheet)
 from openpyxl.worksheet._write_only import (WriteOnlyWorksheet)
 from openpyxl.worksheet.worksheet import (Worksheet)
 from openpyxl.workbook import (Workbook as PyxlWorkbook)
-from ...models._workbook import WorkbookSource
+from noxl.models._workbook import WorkbookSource
+
+from noxl.models.types import Row 
+# temp import + export while remove 
+# previous instances where Row is imported from this file
+
 
 PyxlWorksheet: TypeAlias = Worksheet | ReadOnlyWorksheet
 
@@ -34,10 +39,9 @@ class PyxlSheetInfo: # TODO see if any other useful props...
         return "hidden" in self.state.lower()
 
 
-Row: TypeAlias = Sequence[Any]
 
 __all__ = export(
-    "Row",
+    "Row", # temp
     "PyxlWorkbook",
     "PyxlTable",
     "WriteOnlyWorksheet",
