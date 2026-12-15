@@ -2,6 +2,8 @@
 
 `noxl.engines.xlcom` (also accessible as `noxl.xlcom`) automates Microsoft Excel through Windows COM (`pywin32` / `win32com.client`) and `psutil` process management.
 
+- API reference: [Excel VBA API](https://learn.microsoft.com/en-us/office/vba/api/overview/excel)
+
 **Requirements:** Windows, a local Microsoft Excel desktop installation, `pywin32>=312`, and `psutil` (installed transitively via `pyqi`).
 
 ---

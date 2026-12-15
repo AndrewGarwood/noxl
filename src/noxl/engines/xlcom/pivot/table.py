@@ -2,7 +2,6 @@
 *`@file`* `engines/xlcom/pivot/table`
 """
 from __future__ import annotations
-import time
 from enum import Enum
 from pathlib import Path
 from typing import (Final, Sequence, overload)
@@ -159,19 +158,22 @@ def create(
             pt.NullString = ""
             pt.PageFieldOrder = 2
             pt.RowAxisLayout(xlCompactRow)
-            time.sleep(1)
+            xl.wait_for_idle()
             _handle_fields(pt, options.fields)
-            time.sleep(1)
+            xl.wait_for_idle()
             if (options.sort):
                 pt.PivotFields(options.sort.on).AutoSort(
                     options.sort.order,
-                    options.sort.by
+                    options.sort.by 
+                    # TODO: for `sort.by`, maybe auto-handle when caller forgets 
+                    # to prepend column name with aggregation fn name
+                    # i.e. forgets to put "Sum of " for column "Stock Value"
                 )
             if options.slicers:
                 _handle_slicers(wb, dst_ws, pt, options.slicers)
             if options.save_on_close:
                 xl.save_workbook(wb)
-                time.sleep(1)
+                xl.wait_for_idle()
             xl.close_workbook(wb, save_changes=False)
     except Exception as e:
         raise RuntimeError(LogMsg.err(
@@ -197,7 +199,7 @@ def _handle_fields(pt: CDispatch, fields: Fields, /) -> None:
                 )
             )
     except Exception as e:
-        raise RuntimeError(LogMsg.err(e, fields=str(fields)))
+        raise RuntimeError(LogMsg.err(e, fields=str(fields))) from e
 
 def _handle_axis_fields(
     pt: CDispatch, 
@@ -217,7 +219,10 @@ def _handle_axis_fields(
             pf.Subtotals = ExcelAggregation.to_subtotals_payload(*f.subtotals)
         if not f.item_positions:
             continue
-        pivot_items = set(Array.map(pf.PivotItems(), lambda pi: str(pi.Value).casefold()))
+        pivot_items = set(Array.map(
+            pf.PivotItems(), 
+            lambda item: str(item.Value).casefold()
+        ))
         for item, pos in f.item_positions.items():
             invalid_entry = (
                 not isinstance(pos, int) 
@@ -228,6 +233,8 @@ def _handle_axis_fields(
             if pos < 1: pos = 1
             if pos > len(pivot_items): pos = len(pivot_items)
             pf.PivotItems(item).Position = pos
+        if f.show_detail is not None:
+            pf.ShowDetail = f.show_detail
     return None
 
 def _handle_filter_fields(

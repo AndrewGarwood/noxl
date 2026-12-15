@@ -1,5 +1,6 @@
 """
 *`@file`* `engines/xlcom/pivot/field`
+- [windows vba api](https://learn.microsoft.com/en-us/office/vba/api/excel.pivotfield)
 """
 from __future__ import annotations
 from dataclasses import (dataclass, field as _field, replace)
@@ -38,12 +39,13 @@ class DataFieldOptions:
     ```
     field: str # source column name/field
     pivot_fn: ExcelAggregation
-    display: Optional[str] = None # display name
+    display_name: str | None = None # display name
+    - @property def display(self) -> str := self.display_name or self.pivot_fn.field_text(self.field)
     ```
     """
     field: str
     pivot_fn: ExcelAggregation
-    display_name: Optional[str]=None
+    display_name: str | None=None
     @property
     def display(self):
         return self.display_name or self.pivot_fn.field_text(self.field)
@@ -70,7 +72,6 @@ class AxisFieldOptions():
     
     """
     layout: LayoutForm = LayoutForm.OUTLINE
-    # type: Literal[FieldType.ROW, FieldType.COLUMN]=FieldType.ROW
     item_positions: dict[str, int] = _field(default_factory=dict)
     """
     `{ [fieldItem: string]: int }`, (`1-based` indexing)
@@ -78,12 +79,10 @@ class AxisFieldOptions():
     """
     repeat_labels: bool=False
     include_new_items_in_filter: bool = False
+    show_detail: bool | None = None
+
     def __post_init__(self):
-        # if (self.type == FieldType.VALUE):
-        #     raise ValueError(LogMsg(
-        #         f"FieldOptions cannot use FieldType.VALUE; use DataFieldOptions"
-        #     ))
-        if (Array.some(self.item_positions.values(), lambda pos: pos < 1)):
+        if Array.some(self.item_positions.values(), lambda pos: pos < 1):
             raise ValueError(LogMsg(
                 "Invalid FieldOptions.item_positions;",
                 "Pivot item positions use 1-based indexing;",
@@ -109,13 +108,17 @@ DataFieldsInput: TypeAlias = (
 def _normalize_axis_field_options(
     value: Optional[AxisFieldOptionsInput], 
     /, 
-    ftype: Literal[FieldType.ROW, FieldType.COLUMN]
+    ftype: AxisFieldType,
+    default_layout: LayoutForm | None = None
 ) -> list[AxisFieldOptions]:
     if value is None: return []
     def acc_fields(acc: list[AxisFieldOptions], curr: str | AxisFieldOptions | None, i: int):
         if (curr is None): return acc
         if isinstance(curr, str):
-            acc.append(AxisFieldOptions(curr))
+            options = AxisFieldOptions(curr)
+            if (default_layout is not None and ftype == FieldType.ROW): # TODO: check if also works for FieldType.COLUMN
+                options.layout = default_layout
+            acc.append(options)
         elif (isinstance(curr, AxisFieldOptions)):
             acc.append(curr)
         else:
@@ -125,7 +128,7 @@ def _normalize_axis_field_options(
                 received=f"{type(curr)}"
             ))
         return acc
-    return Array.reduce(resolve_arbitrary(value), acc_fields, [])
+    return Array.reduce(resolve_arbitrary(value), acc_fields, []) 
 
 def is_aggregation_mapping(
         value: Any, 
@@ -141,6 +144,7 @@ def is_aggregation_mapping(
             )
         )
     )
+
 def _normalize_data_field_options(
     value: Optional[DataFieldsInput],
     /,
@@ -198,6 +202,7 @@ class Fields:
         values: DataFieldsInput | Mapping[ExcelAggregation, Arbitrary[str]] | None=None,
         filters: Optional[FilterFieldsInput] = None,
         default_pivot_fn: ExcelAggregation=ExcelAggregation.SUM,
+        default_layout_form: LayoutForm=LayoutForm.OUTLINE
     ):
         """
         *`@note`* param `rows`, `columns`, `filters`, `values` can be str | Iterable[str] ; 
@@ -212,8 +217,16 @@ class Fields:
         - if is `Mapping[ExcelAggregation, Arbitrary[str]]`
             - a `DataFieldOption` with `pivot_fn=key` is created the fields specified in `values[key]`
         """
-        self.rows = _normalize_axis_field_options(rows, FieldType.ROW)
-        self.columns = _normalize_axis_field_options(columns, FieldType.COLUMN)
+        self.rows = _normalize_axis_field_options(
+            rows, 
+            FieldType.ROW, 
+            default_layout=default_layout_form
+        )
+        self.columns = _normalize_axis_field_options(
+            columns, 
+            FieldType.COLUMN, 
+            default_layout=default_layout_form # does nothing for FieldType.COLUMN as of now.
+        )
         self.filters = Array.map(
             resolve_arbitrary(filters), 
             lambda f: (
