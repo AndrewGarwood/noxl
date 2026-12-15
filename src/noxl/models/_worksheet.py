@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import (
     Any, Callable, Mapping,
     TypeVar, Generic,TypeAlias, 
-    NotRequired, Self, Iterable
+    NotRequired, Self, Iterable, Sequence
 )
 from typing_extensions import (TypedDict)
 from pyqi import (Json, String, fs, Array, resolve_arbitrary, Arbitrary, export)
@@ -16,7 +16,6 @@ from noxl.models._cell import (
     CellAddress, CellAddressLike, HeaderIndex, CellValue
 )
 from noxl.models.types import (RowKey)
-
 
 T = TypeVar('T')
 KT = TypeVar('KT', bound=str | RowKey)
@@ -73,6 +72,8 @@ class SheetCopyEndpointDict(SheetRangeDict):
     origin: CellAddressLike
     num_cols: NotRequired[int]
 
+# TODO: maybe add sheetname_selector_options and sheetname_selector 
+# like in MappedDataSearchOptions 
 @dataclass(repr=False)
 class SheetCopyEndpoint(Json.Serial[SheetCopyEndpointDict]):
     """
@@ -148,19 +149,23 @@ class SheetCopyResult:
     src_sheetname: str
     dst_path: Path
     dst_sheetname: str
-    curr_rows: list[list[Any]]
+    curr_rows: Sequence[Sequence[Any]]
     prev_row_count: int
-    - property def curr_row_count(self) -> int: = len(self.curr_rows)
-    - property def num_cols(self) -> int: = len(self.curr_rows[0]) if self.curr_rows else 0
-    - property def num_rows_cleared(self) -> int: = max(self.prev_num_rows, self.curr_num_rows)
+    skipped: bool = False
+    skip_reason: str | LogMsg | None = None
+    - property def curr_row_count(self) -> int := len(self.curr_rows)
+    - property def num_cols(self) -> int := len(self.curr_rows[0]) if self.curr_rows else 0
+    - property def num_rows_cleared(self) -> int := max(self.prev_num_rows, self.curr_num_rows)
     ```
     """
     src_path: Path
     src_sheetname: str
     dst_path: Path
     dst_sheetname: str
-    curr_rows: list[list[Any]]
+    curr_rows: Sequence[Sequence[Any]]
     prev_row_count: int
+    skipped: bool = False
+    skip_reason: str | LogMsg | None = None
 
     @property
     def curr_row_count(self) -> int:
