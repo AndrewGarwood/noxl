@@ -115,13 +115,13 @@ class ExcelAggregation(MetaEnum):
     @staticmethod
     def to_subtotals_payload(*fn: ExcelAggregation) -> list[bool]:
         """
-        *`@returns`* `bool[]<12>`
-
-        *`@example`*
+        - *`@returns`* `bool[]<12>`
+        - *`@reference`* [PivotField.Subtotals property](https://learn.microsoft.com/en-us/office/vba/api/excel.pivotfield.subtotals)
+        - *`@example`*
         ```
         >>> ExcelAggregation.to_subtotals_payload(ExcelAggregation.SUM, ExcelAggregation.COUNT)
         [False, True, True, False, False, False, False, False, False, False, False, False]
-        >>>
+        #       ^^^^  ^^^^
         ```
         """
         payload: list[bool] = [False] * 12

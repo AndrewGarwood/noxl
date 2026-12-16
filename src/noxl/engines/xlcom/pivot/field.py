@@ -70,7 +70,8 @@ class AxisFieldOptions():
     """ 
     what agg functions to calculate for self.field
     - empty list → no subtotal functions applied
-    
+    - *`@reference`* [PivotField.Subtotals property](https://learn.microsoft.com/en-us/office/vba/api/excel.pivotfield.subtotals)
+
     """
     layout: LayoutForm
     item_positions: dict[str, int]

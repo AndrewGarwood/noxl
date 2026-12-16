@@ -216,10 +216,7 @@ def _handle_axis_fields(
         pf.RepeatLabels = f.repeat_labels
         if f.include_new_items_in_filter:
             pf.IncludeNewItemsInFilter = True
-        if f.subtotals:
-            pf.Subtotals = ExcelAggregation.to_subtotals_payload(*f.subtotals)
-        else:
-            pf.Subtotals = ExcelAggregation.to_subtotals_payload()
+        pf.Subtotals = ExcelAggregation.to_subtotals_payload(*f.subtotals)
         if not f.item_positions:
             continue
         pivot_items = set(Array.map(
