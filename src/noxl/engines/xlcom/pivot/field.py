@@ -121,6 +121,9 @@ class FilterFieldOptions():
     field: str
     selection: list[str]=_field(default_factory=list)
     enable_multiple_page_items: bool=True
+    """
+    current behavior: this will be set to `true` if `selection` is non-empty
+    """
 
 AxisFieldOptionsInput: TypeAlias = (
     Arbitrary[str | AxisFieldOptions]

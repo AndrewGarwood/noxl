@@ -1,11 +1,11 @@
 """
 *`@file`* `engines/xlcom/pivot/table`
 """
-from __future__ import annotations
+from __future__ import annotations as _annotations
 from enum import Enum
 from pathlib import Path
 from typing import (Final, Sequence, overload)
-from lute import LogMsg, get_logger
+from lute import (LogMsg, get_logger, annotate)
 from pyqi import Array, export, safe, Arbitrary
 from noxl.types import ExcelAggregation, ExcelSortOptions
 from .options import (CreateOptions, TableDestination, TableSource)
@@ -179,7 +179,8 @@ def create(
     except Exception as e:
         raise RuntimeError(LogMsg.err(
             e, 
-            options=str(options)
+            "Failed to create pivot table",
+            notes=safe.readattr(e, "__notes__", missing_val=[]),
         )) from e
 
 def _handle_fields(pt: CDispatch, fields: Fields, /) -> None:
@@ -200,7 +201,8 @@ def _handle_fields(pt: CDispatch, fields: Fields, /) -> None:
                 )
             )
     except Exception as e:
-        raise RuntimeError(LogMsg.err(e, fields=str(fields))) from e
+        e.add_note(f"Encountered error while setting pivot table fields")
+        raise e
 
 def _handle_axis_fields(
     pt: CDispatch, 
@@ -217,24 +219,29 @@ def _handle_axis_fields(
         if f.include_new_items_in_filter:
             pf.IncludeNewItemsInFilter = True
         pf.Subtotals = ExcelAggregation.to_subtotals_payload(*f.subtotals)
-        if not f.item_positions:
+        if f.item_positions:
+            pivot_items = set(Array.map(
+                pf.PivotItems(), 
+                lambda item: str(item.Value).casefold()
+            ))
+            for item, pos in f.item_positions.items():
+                invalid_entry = (
+                    not isinstance(pos, int) 
+                    or str(item).casefold() not in pivot_items
+                )
+                if invalid_entry:
+                    continue
+                if pos < 1: pos = 1
+                if pos > len(pivot_items): pos = len(pivot_items)
+                pf.PivotItems(item).Position = pos
+    for i in range(0, len(fields)-1, 1): 
+        # exclude last element b/c will error if no subsequent fields ?
+        f = fields[i]
+        if f.show_detail is None: 
             continue
-        pivot_items = set(Array.map(
-            pf.PivotItems(), 
-            lambda item: str(item.Value).casefold()
-        ))
-        for item, pos in f.item_positions.items():
-            invalid_entry = (
-                not isinstance(pos, int) 
-                or str(item).casefold() not in pivot_items
-            )
-            if invalid_entry:
-                continue
-            if pos < 1: pos = 1
-            if pos > len(pivot_items): pos = len(pivot_items)
-            pf.PivotItems(item).Position = pos
-        if f.show_detail is not None:
-            pf.ShowDetail = f.show_detail
+        pf = pt.PivotFields(f.field)
+        pf.ShowDetail = f.show_detail
+
     return None
 
 def _handle_filter_fields(
@@ -254,8 +261,8 @@ def _handle_filter_fields(
             selection = set(Array.map(f.selection, lambda s: s.casefold()))
             pivot_items = list(pf.PivotItems())
             total_items = len(pivot_items)
-            for pi in pivot_items:
-                if str(pi.Value).casefold() in selection:
+            for item in pivot_items:
+                if str(item.Value).casefold() in selection:
                     continue # default Visible=True
                 if hidden_count >= total_items - 1:
                     mlog.debug(LogMsg(
@@ -266,7 +273,7 @@ def _handle_filter_fields(
                         hidden_count=hidden_count
                     ))
                     break
-                pi.Visible = False
+                item.Visible = False
                 hidden_count += 1
     return None
 
