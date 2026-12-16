@@ -4,8 +4,7 @@
 """
 from __future__ import annotations
 from dataclasses import (dataclass, field as _field, replace)
-from typing import (Any, Iterable, Literal, Mapping, Optional, Sequence, TypeAlias, TypeGuard, Generic)
-# from collections.abc import Mapping
+from typing import (Any, Iterable, Literal, Mapping, TypeAlias, TypeGuard, Generic)
 from pyqi.models import BaseIntEnum
 from noxl.constants import vba
 from noxl.types import (ExcelAggregation, ExcelSortOptions, LayoutForm)
@@ -60,8 +59,10 @@ class AxisFieldOptions():
     field: str
     subtotals: list[ExcelAggregation]
     layout: LayoutForm = LayoutForm.OUTLINE
-    repeat_labels: bool=False
     item_positions: dict[str, int]
+    show_detail: bool | None = None
+    repeat_labels: bool=False
+    include_new_items_in_filter: bool = False
     ```
     """
     field: str
@@ -77,9 +78,9 @@ class AxisFieldOptions():
     `{ [fieldItem: string]: int }`, (`1-based` indexing)
     - `ActiveSheet.PivotTables(<table_name>).PivotFields(<field_name>).PivotItems(<field_item>).Position = <position_index>`
     """
+    show_detail: bool | None = None
     repeat_labels: bool=False
     include_new_items_in_filter: bool = False
-    show_detail: bool | None = None
 
     def __post_init__(self):
         if Array.some(self.item_positions.values(), lambda pos: pos < 1):
@@ -106,7 +107,7 @@ DataFieldsInput: TypeAlias = (
 )
 
 def _normalize_axis_field_options(
-    value: Optional[AxisFieldOptionsInput], 
+    value: AxisFieldOptionsInput | None, 
     /, 
     ftype: AxisFieldType,
     default_layout: LayoutForm | None = None
@@ -146,7 +147,7 @@ def is_aggregation_mapping(
     )
 
 def _normalize_data_field_options(
-    value: Optional[DataFieldsInput],
+    value: DataFieldsInput | None,
     /,
     default_pivot_fn: ExcelAggregation,
 ) -> list[DataFieldOptions]:
@@ -187,7 +188,8 @@ class Fields:
     columns: list[PivotFieldOptions]
     values: list[DataFieldOptions]
     filters: list[FilterFieldOptions]
-    default_pivot_fn: ExcelAggregation=ExcelAggregation.SUM,
+    default_pivot_fn: ExcelAggregation=ExcelAggregation.SUM # used when resolve self.values
+    default_layout_form: LayoutForm=LayoutForm.OUTLINE # used when resolve axis fields
     ```
     """
     rows: list[AxisFieldOptions]
@@ -197,10 +199,12 @@ class Fields:
 
     def __init__(
         self, 
-        rows: Optional[AxisFieldOptionsInput]=None, 
-        columns: Optional[AxisFieldOptionsInput]=None, 
-        values: DataFieldsInput | Mapping[ExcelAggregation, Arbitrary[str]] | None=None,
-        filters: Optional[FilterFieldsInput] = None,
+        rows: AxisFieldOptionsInput | None=None, 
+        columns: AxisFieldOptionsInput | None=None, 
+        values: DataFieldsInput 
+            | Mapping[ExcelAggregation, Arbitrary[str]] 
+            | None=None,
+        filters: FilterFieldsInput | None = None,
         default_pivot_fn: ExcelAggregation=ExcelAggregation.SUM,
         default_layout_form: LayoutForm=LayoutForm.OUTLINE
     ):
@@ -236,3 +240,5 @@ class Fields:
             )
         ) if filters else []
         self.values = _normalize_data_field_options(values, default_pivot_fn)
+        self.default_pivot_fn = default_pivot_fn
+        self.default_layout_form = default_layout_form

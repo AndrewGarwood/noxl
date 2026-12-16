@@ -4,11 +4,19 @@
 
 from dataclasses import (dataclass, field as _field)
 from pyqi.models import BaseIntEnum
+from pyqi import Arbitrary, resolve_arbitrary
 from noxl.constants.vba import (xlSlicer, xlTimeline)
+from typing import Callable
 
 
 
 class SlicerType(BaseIntEnum):
+    """
+    ```
+    SLICER = xlSlicer # 1
+    TIMELINE = xlTimeline # 2
+    ```
+    """
     SLICER = xlSlicer
     TIMELINE = xlTimeline
 
@@ -54,3 +62,16 @@ class SlicerOptions:
     def __post_init__(self) -> None:
         if self.caption is None:
             self.caption = self.field
+
+def resolve_slicer_options(
+    slicers: Arbitrary[str | SlicerOptions], 
+    /,
+    # make_caption: Callable[[str], str] | None = None
+) -> list[SlicerOptions]:
+    result: list[SlicerOptions] = []
+    for slc in resolve_arbitrary(slicers):
+        if isinstance(slc, str):
+            result.append(SlicerOptions(slc))
+            continue
+        result.append(slc)
+    return result

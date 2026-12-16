@@ -6,7 +6,7 @@ from enum import Enum
 from pathlib import Path
 from typing import (Final, Sequence, overload)
 from lute import LogMsg, get_logger
-from pyqi import Array, export, safe
+from pyqi import Array, export, safe, Arbitrary
 from noxl.types import ExcelAggregation, ExcelSortOptions
 from .options import (CreateOptions, TableDestination, TableSource)
 from win32com.client import CDispatch
@@ -18,7 +18,7 @@ from .field import (
     Fields
 )
 from .slicer import (SlicerType, SlicerOptions)
-from noxl.constants.vba import *
+from noxl.constants.vba import (xlCompactRow, xlDatabase)
 from noxl.models._cell import is_empty_cell_value, CellAddress
 from noxl.engines.xlcom.types import (ComWorkbookSource, TableReference)
 from .. import workbook
@@ -50,12 +50,13 @@ def refresh(pt: CDispatch | TableReference, *, save: bool = True) -> bool:
 def create(options: CreateOptions, /) -> None: ...
 
 @overload
-def create(*,
+def create(
+    *,
     wb_source: ComWorkbookSource,
     src: TableSource,
     dst: TableDestination,
     fields: Fields,
-    slicers: list[SlicerOptions],
+    slicers: Arbitrary[str | SlicerOptions],
     sort: ExcelSortOptions | None = None,
     save_on_close: bool = True,
     row_grand: bool = True,
@@ -70,26 +71,26 @@ def create(
     src: TableSource | _Omitted = _OMITTED,
     dst: TableDestination | _Omitted = _OMITTED,
     fields: Fields | _Omitted = _OMITTED,
-    slicers: list[SlicerOptions] | _Omitted = _OMITTED,
+    slicers: Arbitrary[str | SlicerOptions] | _Omitted = _OMITTED,
     sort: ExcelSortOptions | None | _Omitted = _OMITTED,
     save_on_close: bool | _Omitted = _OMITTED,
     row_grand: bool | _Omitted = _OMITTED,
     col_grand: bool | _Omitted = _OMITTED
 ) -> None:
     if options is _OMITTED:
-        if (wb_source is _OMITTED or src is _OMITTED or dst is _OMITTED
-            or fields is _OMITTED or slicers is _OMITTED
+        if (wb_source is _OMITTED 
+            or src is _OMITTED 
         ):
-            raise TypeError(
-                "create() requires wb_source, src, dst, fields, and slicers "
+            raise TypeError(LogMsg(
+                "create() requires (wb_source: ComWorkbookSource) and (src: TableSource)"
                 "when CreateOptions is not supplied"
-            )
+            ))
         options = CreateOptions(
             wb_source=wb_source,
             src=src,
-            dst=dst,
-            fields=fields,
-            slicers=slicers,
+            dst=None if dst is _OMITTED else dst,
+            fields=None if fields is _OMITTED else fields,
+            slicers=None if slicers is _OMITTED else slicers,
             sort=None if sort is _OMITTED else sort,
             save_on_close=True if save_on_close is _OMITTED else save_on_close,
             row_grand=True if row_grand is _OMITTED else row_grand,

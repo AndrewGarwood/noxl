@@ -3,9 +3,10 @@
 """
 from __future__ import annotations
 from dataclasses import (dataclass, field as _field)
+from pyqi.types import Arbitrary
 from win32com.client import (CDispatch)
 from lute import (LogMsg)
-from .slicer import (SlicerOptions)
+from .slicer import (SlicerOptions, resolve_slicer_options)
 from .field import (Fields)
 from ..types import (ComWorkbookSource)
 from noxl.types import (SheetRange, CellAddressLike, CellAddress, ExcelSortOptions)
@@ -102,9 +103,9 @@ class CreateOptions:
     ```
     wb_source: ComWorkbookSource
     src: PivotTableSource
-    dst: PivotTableDestination = field(default_factory=PivotTableDestination)
-    fields: TableFieldOptions = field(default_factory=TableFieldOptions)
-    slicers: list[SlicerOptions] = _field(default_factory=list)
+    dst: PivotTableDestination
+    fields: TableFieldOptions
+    slicers: list[SlicerOptions]
     sort: ExcelSortOptions | None = None
     save_on_close: bool = True
     row_grand: bool = True
@@ -114,13 +115,36 @@ class CreateOptions:
     wb_source: ComWorkbookSource
     #TODO, see if ExcelSession can/should acquire external com objects and store in ExcelSession._workbooks
     src: TableSource
-    dst: TableDestination = _field(default_factory=TableDestination)
-    fields: Fields = _field(default_factory=Fields)
-    slicers: list[SlicerOptions] = _field(default_factory=list)  # TODO: SlicerOptionsInput: Arbitrary[str | SlicerOptions]
+    dst: TableDestination
+    fields: Fields
+    slicers: list[SlicerOptions]
     sort: ExcelSortOptions | None = None
     # repeat_labels: bool = True
     save_on_close: bool = True
     row_grand: bool = True
     col_grand: bool = True
+
+
+    def __init__(
+        self,    
+        wb_source: ComWorkbookSource,
+        src: TableSource,
+        dst: TableDestination | None = None,
+        fields: Fields | None = None,
+        slicers: Arbitrary[str | SlicerOptions] | None = None,
+        sort: ExcelSortOptions | None = None,
+        save_on_close: bool = True,
+        row_grand: bool = True,
+        col_grand: bool = True,
+    ): 
+        self.wb_source = wb_source
+        self.src = src
+        self.dst = dst or TableDestination()
+        self.fields = fields or Fields()
+        self.slicers = resolve_slicer_options(slicers) if slicers else []
+        self.sort = sort
+        self.save_on_close = save_on_close
+        self.row_grand = row_grand
+        self.col_grand = col_grand
 
 __all__ = export(TableSource, TableDestination, CreateOptions)
