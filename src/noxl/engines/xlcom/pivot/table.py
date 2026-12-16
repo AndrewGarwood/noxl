@@ -218,6 +218,8 @@ def _handle_axis_fields(
             pf.IncludeNewItemsInFilter = True
         if f.subtotals:
             pf.Subtotals = ExcelAggregation.to_subtotals_payload(*f.subtotals)
+        else:
+            pf.Subtotals = ExcelAggregation.to_subtotals_payload()
         if not f.item_positions:
             continue
         pivot_items = set(Array.map(

@@ -66,14 +66,14 @@ class AxisFieldOptions():
     ```
     """
     field: str
-    subtotals: list[ExcelAggregation] = _field(default_factory=list)
+    subtotals: list[ExcelAggregation]
     """ 
     what agg functions to calculate for self.field
     - empty list → no subtotal functions applied
     
     """
-    layout: LayoutForm = LayoutForm.OUTLINE
-    item_positions: dict[str, int] = _field(default_factory=dict)
+    layout: LayoutForm
+    item_positions: dict[str, int]
     """
     `{ [fieldItem: string]: int }`, (`1-based` indexing)
     - `ActiveSheet.PivotTables(<table_name>).PivotFields(<field_name>).PivotItems(<field_item>).Position = <position_index>`
@@ -81,6 +81,32 @@ class AxisFieldOptions():
     show_detail: bool | None = None
     repeat_labels: bool=False
     include_new_items_in_filter: bool = False
+
+    def __init__(
+        self, 
+        field: str, 
+        subtotals: Arbitrary[ExcelAggregation] | None = ExcelAggregation.SUM, 
+        layout: LayoutForm = LayoutForm.OUTLINE, 
+        item_positions: dict[str, int] | None=None,
+        show_detail: bool | None = None,
+        repeat_labels: bool=False,
+        include_new_items_in_filter: bool = False
+    ) -> None:
+        """
+        *`@note`* `subtotals` defaults to `ExcelAggregation.SUM` to 
+        remain consistent with default excel behavior 
+        """
+        self.field = field
+        self.subtotals = (
+            list(resolve_arbitrary(subtotals)) 
+            if subtotals is not None 
+            else []
+        )
+        self.layout = layout
+        self.item_positions = item_positions or dict()
+        self.show_detail = show_detail
+        self.repeat_labels = repeat_labels
+        self.include_new_items_in_filter = include_new_items_in_filter
 
     def __post_init__(self):
         if Array.some(self.item_positions.values(), lambda pos: pos < 1):
@@ -103,7 +129,10 @@ FilterFieldsInput: TypeAlias = (
 )
 DataFieldsInput: TypeAlias = (
     Arbitrary[str | DataFieldOptions]
-    | Mapping[ExcelAggregation, Arbitrary[str]]
+    | Mapping[
+        ExcelAggregation,
+        Arbitrary[str]
+    ]
 )
 
 def _normalize_axis_field_options(
