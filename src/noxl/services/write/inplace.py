@@ -25,21 +25,31 @@ def replace_rows(
     /,
     *,
     retry: RetryOptions | None = None,
-    values_only: bool=True,
-) -> Any: ...
+    values_only: bool | None=True,
+    cache: EndpointCache,
+    skip_condition: SkipRowReplacementPredicate | None = None,
+    src_key: str | None = None
+) -> Result[SheetCopyDetails]: ...
 
 @overload
 def replace_rows(
     *,
-    src: SheetCopyEndpoint,
+    src: SheetCopyEndpoint
+        | Sequence[Row] 
+        | Callable[..., Sequence[Row]] 
+        | None = None,
     dst: SheetCopyEndpoint,
     retry: RetryOptions | None = None,
-    values_only: bool=True,
-) -> Any: ...
+    values_only: bool | None=True,
+    cache: EndpointCache,
+    skip_condition: SkipRowReplacementPredicate | None = None,
+    src_key: str | None = None
+) -> Result[SheetCopyDetails]: ...
 
 def replace_rows(
     options: SheetCopyRequest | None = None,
     /,
+    *,
     src: SheetCopyEndpoint 
         | Sequence[Row] 
         | Callable[..., Sequence[Row]] 
@@ -47,12 +57,10 @@ def replace_rows(
     dst: SheetCopyEndpoint | None = None,
     retry: RetryOptions | None = None,
     values_only: bool | None=True,
-    cache: EndpointCache | None = None,
+    cache: EndpointCache,
     skip_condition: SkipRowReplacementPredicate | None = None,
-) -> tuple[
-    Result[SheetCopyDetails], 
-    EndpointCache
-]:
+    src_key: str | None = None
+) -> Result[SheetCopyDetails]:
     """
     - *`@note`* positional arg `options` is mutually exclusive with kwargs `src` and `dst`
     - *`@param`* `cache` `EndpointCache := dict[str, dict[str, EndpointMetaDict]]`
@@ -73,14 +81,13 @@ def replace_rows(
             "Unable to resolve (src: SheetCopyEndpoint) and (dst: SheetCopyEndpoint)"
         ))
     retry = retry or RetryOptions(timeout=120, max_attempts=3)
-    if not cache: 
-        cache = dict()
+
     try:
         if (isinstance(_src, Sequence)):
             src_rows = list(_src)
             _src = SheetCopyEndpoint(
-                sheetname="<row_sequence>",
-                path=Path("<row_sequence>"),
+                sheetname=src_key or "<row_sequence>",
+                path=Path(src_key or "<row_sequence>"),
                 origin="A2"
             )
         elif isinstance(_src, SheetCopyEndpoint):
@@ -94,8 +101,8 @@ def replace_rows(
         elif callable(_src):
             src_rows = list(_src())
             _src = SheetCopyEndpoint(
-                sheetname="<callable>",
-                path=Path("<callable>"),
+                sheetname=src_key or "<callable>",
+                path=Path(src_key or "<callable>"),
                 origin="A2"
             )
         if not src_rows:
@@ -142,7 +149,7 @@ def replace_rows(
                 replace_rows, 
                 data=details,
                 message=LogMsg(f"row replacement operation skipped")
-            ), cache
+            )
         rows_to_clear = max(existing_dst_row_count, len(src_rows))
         write_successful, last_result, last_error = save_with_retry(
             Function.Deferred(
@@ -157,7 +164,7 @@ def replace_rows(
             is_success=lambda x: isinstance(x, bool) and x == True
         )
         return (
-            (Result.ok(
+            Result.ok(
                 replace_rows,
                 data=SheetCopyDetails(
                     src_path=_src.path, 
@@ -172,9 +179,9 @@ def replace_rows(
                     f"Successfully replaced {existing_dst_row_count} row(s) in"
                     f"dst '{dst.path.name}' with {len(src_rows)} row(s) from src"
                 )
-            ), cache)
+            )
             if write_successful 
-            else (Result.fail(
+            else Result.fail(
                 replace_rows,
                 data=None,
                 message=LogMsg(
@@ -184,10 +191,10 @@ def replace_rows(
                 ),
                 error=last_error,
                 last_result=str(last_result)
-            ), cache)
+            )
         )
     except Exception as e:
-        return (Result.fail(
+        return Result.fail(
             replace_rows, 
             message=LogMsg(
                 f"Encountered unexpected error during row replacement"
@@ -195,7 +202,7 @@ def replace_rows(
             error=e,
             src=annotate(src),
             dst=annotate(dst)
-        ), cache)
+        )
 
 
 def _replace_dst_rows(
