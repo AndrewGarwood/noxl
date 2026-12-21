@@ -102,25 +102,16 @@ class SheetCopyEndpoint(Json.Serial[SheetCopyEndpointDict]):
         self.num_cols = num_cols
 
     @classmethod
-    def from_range_spec(
+    def from_sheet_range(
         cls, 
         path: fs.StrPath, 
-        spec: SheetRange, 
-        require_absolute: bool=True
+        sheet_range: SheetRange, 
     ) -> SheetCopyEndpoint:
-        path = fs.to_path(path)
-        if (require_absolute and not path.is_absolute()):
-            raise ValueError(LogMsg.bad_arg(
-                path, 
-                "path", 
-                "require_absolute==True and path is not absolute", 
-                Path
-            ))
         return cls(
-            path=path,
-            sheetname=spec.sheetname,
-            origin=spec.origin,
-            num_cols=spec.num_cols
+            path=fs.to_path(path),
+            sheetname=sheet_range.sheetname,
+            origin=sheet_range.origin,
+            num_cols=sheet_range.num_cols
         )
     @classmethod
     def from_dict(cls, data: SheetCopyEndpointDict | Mapping[str, Any], /):
@@ -180,20 +171,20 @@ class SheetCopyDetails:
     src_sheetname: str
     dst_path: Path
     dst_sheetname: str
-    curr_rows: Sequence[Sequence[Any]]
+    curr_row_count: int
     prev_row_count: int
     skipped: bool = False
     skip_reason: str | LogMsg | None = None
 
-    @property
-    def curr_row_count(self) -> int:
-        """ number of rows after write src rows to dst sheet """
-        return len(self.curr_rows)
+    # @property
+    # def curr_row_count(self) -> int:
+    #     """ number of rows after write src rows to dst sheet """
+    #     return len(self.curr_rows)
 
-    @property
-    def num_cols(self) -> int:
-        curr_ncols = len(self.curr_rows[0]) if self.curr_rows else 0
-        return curr_ncols
+    # @property
+    # def num_cols(self) -> int:
+    #     curr_ncols = len(self.curr_rows[0]) if self.curr_rows else 0
+    #     return curr_ncols
 
     @property
     def num_rows_cleared(self) -> int:

@@ -64,7 +64,12 @@ def replace_rows(
     """
     - *`@note`* positional arg `options` is mutually exclusive with kwargs `src` and `dst`
     - *`@param`* `cache` `EndpointCache := dict[str, dict[str, EndpointMetaDict]]`
-    ```
+        - `EndpointMetaDict := { row_count: int, ... }`
+    - *`@param`* `skip_condition` `SkipRowReplacementPredicate :=`
+        `(src: SheetCopyEndpoint | None, dst: SheetCopyEndpoint, src_rows: Sequence[Row], dst_row_count: int | None) -> bool`
+    - *`@returns`* `Result[SheetCopyDetails]`
+        - `result.data := SheetCopyDetails | None`
+        - `result.kwargs['curr_rows'] := list[Row]` from `src`
     """
     if Array.every((options, src, dst)):
         raise ValueError(LogMsg(
@@ -140,7 +145,7 @@ def replace_rows(
                 src_sheetname=_src.sheetname, 
                 dst_path=dst.path, 
                 dst_sheetname=dst.sheetname, 
-                curr_rows=src_rows, 
+                curr_row_count=len(src_rows), 
                 prev_row_count=existing_dst_row_count, 
                 skipped=True, 
                 skip_reason=f"SkipRowReplacementPredicate returned True"
@@ -148,7 +153,8 @@ def replace_rows(
             return Result.ok(
                 replace_rows, 
                 data=details,
-                message=LogMsg(f"row replacement operation skipped")
+                message=LogMsg(f"row replacement operation skipped"),
+                curr_rows=src_rows
             )
         rows_to_clear = max(existing_dst_row_count, len(src_rows))
         write_successful, last_result, last_error = save_with_retry(
@@ -171,14 +177,15 @@ def replace_rows(
                     src_sheetname=_src.sheetname, 
                     dst_path=dst.path, 
                     dst_sheetname=dst.sheetname, 
-                    curr_rows=src_rows, 
+                    curr_row_count=len(src_rows), 
                     prev_row_count=existing_dst_row_count, 
                     skipped=False, 
                 ),
                 message=LogMsg(
                     f"Successfully replaced {existing_dst_row_count} row(s) in"
                     f"dst '{dst.path.name}' with {len(src_rows)} row(s) from src"
-                )
+                ),
+                curr_rows=src_rows
             )
             if write_successful 
             else Result.fail(
