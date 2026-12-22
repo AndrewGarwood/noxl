@@ -126,7 +126,7 @@ def replace_rows(
         sheet_in_cache = dst.sheetname in cache[key]
         if (not sheet_in_cache):
             cache[key][dst.sheetname] = EndpointMetaDict(
-                row_count=_get_row_count_from_snapshot(
+                row_count=_snapshot_row_count(
                     dst, 
                     num_cols_to_clear=num_cols_to_clear
                 )
@@ -183,7 +183,7 @@ def replace_rows(
                 ),
                 message=LogMsg(
                     f"Successfully replaced {existing_dst_row_count} row(s) in"
-                    f"dst '{dst.path.name}' with {len(src_rows)} row(s) from src"
+                    f" dst '{dst.path.name}' with {len(src_rows)} row(s) from src"
                 ),
                 curr_rows=src_rows
             )
@@ -252,7 +252,7 @@ def _replace_dst_rows(
     
 
 
-def _get_row_count_from_snapshot(
+def _snapshot_row_count(
     dst: SheetCopyEndpoint, 
     /,
     num_cols_to_clear: int

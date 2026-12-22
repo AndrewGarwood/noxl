@@ -1,17 +1,16 @@
 """
 *`@file`* `services/write/retry/save`
 """
-
 from pyqi import RetryOptions
 from lute import LogMsg, get_logger
-from typing import Any, Callable, TypeVar
+from typing import Callable, TypeVar
 import time
 
 R = TypeVar('R')
 mlog = get_logger(__file__, name_depth=2)
 
 def save_with_retry(
-    write_fn: Callable[..., R], 
+    write_fn: Callable[[], R], 
     options: RetryOptions,
     *,
     is_success: Callable[[R], bool] | None = None

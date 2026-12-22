@@ -1,10 +1,10 @@
 """
 *`@file`* `constants/formatting`
 """
-from pyqi import String
+from pyqi import BaseStrEnum
 
 
-class CellFormat(String.BaseEnum):
+class CellFormat(BaseStrEnum):
     ACCOUNTING = '_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)'
     GENERAL = "General"
     INTEGER = "0"
