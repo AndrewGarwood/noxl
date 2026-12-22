@@ -190,6 +190,21 @@ class SheetCopyDetails:
     def num_rows_cleared(self) -> int:
         return max(self.prev_row_count, self.curr_row_count)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "src_path": str(self.src_path),
+            "src_sheetname": self.src_sheetname,
+            "dst_path": str(self.dst_path),
+            "dst_sheetname": self.dst_sheetname,
+            "curr_row_count": self.curr_row_count,
+            "prev_row_count": self.prev_row_count,
+            "num_rows_cleared": self.num_rows_cleared,
+            "skipped": self.skipped,
+            "skip_reason": (
+                self.skip_reason if not self.skip_reason 
+                else str(self.skip_reason)
+            )
+        }
 
 @dataclass
 class SheetOptions:
